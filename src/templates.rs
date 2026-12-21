@@ -220,3 +220,13 @@ pub fn validate_required_template_files(files: &[LoadedTemplateFile]) -> Result<
     }
     Ok(())
 }
+
+pub fn load_embedded_adapters() -> Vec<LoadedTemplateFile> {
+    ADAPTER_FILES
+        .iter()
+        .map(|file| LoadedTemplateFile {
+            rel_path: file.rel_path.to_string(),
+            bytes: file.bytes.to_vec(),
+        })
+        .collect()
+}

@@ -137,7 +137,7 @@ fn home() -> Result<PathBuf, String> {
         .ok_or_else(|| "HOME is required for default vault/code paths".to_string())
 }
 
-fn default_private_vault() -> Result<PathBuf, String> {
+pub(crate) fn default_private_vault() -> Result<PathBuf, String> {
     let config_dir = match env::var_os("COCO_HOME").filter(|value| !value.is_empty()) {
         Some(path) => PathBuf::from(path),
         None => home()?.join(".agents/.coco"),
@@ -170,7 +170,7 @@ fn default_private_vault() -> Result<PathBuf, String> {
 }
 
 // Resolve existing ancestors (including symlinks) before appending missing components.
-fn resolved_path(path: &Path) -> Result<PathBuf, String> {
+pub(crate) fn resolved_path(path: &Path) -> Result<PathBuf, String> {
     let absolute = if path.is_absolute() {
         path.to_path_buf()
     } else {
@@ -344,7 +344,7 @@ fn validate_local_mount(_path: &Path) -> Result<(), String> {
     Err("Private vault mount validation is unsupported on this platform".into())
 }
 
-fn validate_slug(slug: &str) -> Result<(), String> {
+pub(crate) fn validate_slug(slug: &str) -> Result<(), String> {
     if slug.is_empty()
         || slug.starts_with('.')
         || matches!(
@@ -363,6 +363,30 @@ fn validate_slug(slug: &str) -> Result<(), String> {
     Ok(())
 }
 
+pub(crate) fn validate_private_vault(
+    main_vault: &Path,
+    requested: &Path,
+) -> Result<PathBuf, String> {
+    let main_root = resolved_path(main_vault)?;
+    let resolved = resolved_path(requested)?;
+    let requested = std::path::absolute(requested).map_err(|e| e.to_string())?;
+    let forbidden = home()?.join("Vault-Local-Private");
+    let resolved_forbidden = resolved_path(&home()?)?.join("Vault-Local-Private");
+    if forbidden_private_path(&requested, &forbidden)
+        || forbidden_private_path(&resolved, &resolved_forbidden)
+    {
+        return Err("--private-vault must not use ~/Vault-Local-Private".into());
+    }
+    if resolved.starts_with(&main_root) || main_root.starts_with(&resolved) {
+        return Err("--private-vault must be separate from --vault".to_string());
+    }
+    if cloud_path(&requested) || cloud_path(&resolved) {
+        return Err("--private-vault must not be in a cloud-sync path".to_string());
+    }
+    validate_local_path(&resolved)?;
+    Ok(requested)
+}
+
 pub fn init(config: &InitConfig) -> Result<(), String> {
     // Serialize all init path resolution as well as temporary cwd changes.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -378,30 +402,14 @@ pub fn init(config: &InitConfig) -> Result<(), String> {
         validate_slug(slug)?;
     }
     let private = config.new_private_project.is_some();
-    let main_root = resolved_path(&config.vault)?;
     let root = if private {
         let requested = match &config.private_vault {
             Some(path) => path.clone(),
             None => default_private_vault()?,
         };
-        let resolved = resolved_path(&requested)?;
-        let requested = std::path::absolute(&requested).map_err(|e| e.to_string())?;
-        let forbidden = home()?.join("Vault-Local-Private");
-        let resolved_forbidden = resolved_path(&home()?)?.join("Vault-Local-Private");
-        if forbidden_private_path(&requested, &forbidden)
-            || forbidden_private_path(&resolved, &resolved_forbidden)
-        {
-            return Err("--private-vault must not use ~/Vault-Local-Private".into());
-        }
-        if resolved.starts_with(&main_root) || main_root.starts_with(&resolved) {
-            return Err("--private-vault must be separate from --vault".to_string());
-        }
-        if cloud_path(&requested) || cloud_path(&resolved) {
-            return Err("--private-vault must not be in a cloud-sync path".to_string());
-        }
-        validate_local_path(&resolved)?;
-        requested
+        validate_private_vault(&config.vault, &requested)?
     } else {
+        resolved_path(&config.vault)?;
         std::path::absolute(&config.vault).map_err(|e| e.to_string())?
     };
     let code_path = match slug {
@@ -746,6 +754,24 @@ fn timestamp_from_seconds(seconds: u64) -> String {
         seconds / 60 % 60,
         seconds % 60
     )
+}
+
+// Reuse the pinned, no-follow directory walk for repository adapter writes.
+pub(crate) fn with_repo_parent<T>(
+    root: &Path,
+    parent: &Path,
+    action: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        let _lock = CWD_LOCK.lock().map_err(|e| e.to_string())?;
+        with_parent(root, parent, false, action)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        let _ = (root, parent, action);
+        Err("Safe adapter writes require macOS or Linux".into())
+    }
 }
 
 #[cfg(test)]
