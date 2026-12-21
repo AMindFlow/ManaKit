@@ -767,7 +767,7 @@ pub fn check_docs(root: &Path, excludes: &[PathBuf]) -> Result<CheckResult, Stri
 }
 
 // The project contract consists of top-level, single-line TOML strings.
-fn contract_string(raw: &str) -> Option<String> {
+pub(crate) fn contract_string(raw: &str) -> Option<String> {
     let mut chars = raw.trim().chars();
     let quote = chars.next()?;
     if !matches!(quote, '\'' | '"') {

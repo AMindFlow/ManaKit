@@ -1,7 +1,9 @@
+pub mod adapter;
 pub mod check;
 pub mod cli;
 pub mod conventions;
 pub mod git;
+pub mod hook_guard;
 pub mod init;
 pub mod remote;
 pub mod templates;

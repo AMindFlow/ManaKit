@@ -117,6 +117,16 @@ fn main() {
         "duplicate vault template path"
     );
 
+    let adapters_dir = manifest_dir.join("adapters");
+    let mut adapters = Vec::new();
+    collect_files(&adapters_dir, &adapters_dir, &mut adapters);
+    let adapter_paths: BTreeSet<_> = adapters.iter().map(|(rel, _)| rel).collect();
+    assert_eq!(
+        adapter_paths.len(),
+        adapters.len(),
+        "duplicate rendered adapter path"
+    );
+
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
     let dest = out_dir.join("embedded_templates.rs");
     let mut file = fs::File::create(&dest).expect("failed to create embedded_templates.rs");
@@ -131,4 +141,5 @@ fn main() {
     write_slice(&mut file, "EN_FILES", &en);
     write_slice(&mut file, "CONVENTIONS_FILES", &conventions);
     write_slice(&mut file, "VAULT_TEMPLATE_FILES", &vault);
+    write_slice(&mut file, "ADAPTER_FILES", &adapters);
 }

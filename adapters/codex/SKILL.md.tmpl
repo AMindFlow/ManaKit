@@ -1,0 +1,14 @@
+---
+name: coco-workernel
+description: 通过 WorKernel MCP 调度隔离三轨任务。
+---
+
+# codex 接入
+
+遵循 MITNC-1.0，仅使用 OpenAI GPT 与 Google Gemini 路由。
+Leader 经 WorKernel MCP 调度 Track-A 测试与判据、Track-B 业务、Track-C CI/CD。
+全部三轨默认使用 `workernel_managed`；Track-A 始终强制此模式。
+不得直接写入 `_workernel/`，不得读取其他轨道的 transcript 或隐蔽测试。
+安装文件不代表宿主运行期隔离已获准入；`native_tamed_admitted` 保持 false。
+将本仓库 `.codex/coco-workernel.toml` 的 MCP 配置合入宿主工作区配置后启用。
+受控 socket 仅可由 WorKernel 分配，通过 `codex sandbox --allow-unix-socket <path>` 显式授权。

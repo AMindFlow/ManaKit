@@ -22,7 +22,9 @@ USAGE:
     manakit remote probe [OPTS]   Read-only probe of remote platform and Merge Queue availability
     manakit conventions <install|list|verify> [OPTIONS]
     manakit vault <init|check>    Initialize or validate a knowledge vault
-    manakit adapter               Reserved for a future milestone
+    manakit hook-guard --host <agy|codex> [--state-file <path>]
+    manakit attach [OPTIONS]      Attach a repository to a vault
+    manakit adapter <install|doctor> [OPTIONS]
     manakit --help | --version
 
 Run `manakit <subcommand> --help` for detailed options.
@@ -136,7 +138,9 @@ pub fn run(program: &str, args: &[String]) -> Result<i32, String> {
         "remote" => handle_remote(&args[1..], &mut stdout),
         "conventions" => handle_conventions(&args[1..], &mut stdout),
         "vault" => handle_vault(&args[1..], &mut stdout),
-        "adapter" => Err(format!("{} is reserved for a future milestone", args[0])),
+        "hook-guard" => Ok(crate::hook_guard::run(&args[1..], &mut stdout)),
+        "attach" => crate::adapter::attach(&args[1..], &mut stdout),
+        "adapter" => crate::adapter::run(&args[1..], &mut stdout),
         other => Err(format!(
             "Unknown subcommand '{other}'. Run `manakit --help` for usage."
         )),
