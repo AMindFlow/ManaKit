@@ -1,0 +1,32 @@
+---
+summary: Governs testing methodology and test integrity so behavior is verified via independent oracles without weakening tests to pass.
+read_when:
+  - Writing, modifying, deleting, skipping, or re-baselining tests and fixtures
+  - Designing property tests, independent test oracles, randomized inputs, or regression cases
+  - Changing assertions, fixtures, snapshots, coverage scope, or diagnosing verification failures
+---
+
+# Testing Methodology & Integrity Convention
+
+## Test Design Methodology
+
+- **Property-based checks first**: favor invariants, round-trip, idempotency, and equivalence checks where applicable without adding heavyweight tooling for trivial cases.
+- **Independent oracles**: derive expected outputs from independent sources (specs, standard library, mathematical rules, or simple baselines); never reuse the implementation under test to compute expected values. Direct properties need no extra oracle.
+- **Fresh random inputs & deterministic replay**: generate fresh random inputs by default and use fixed seeds only for reproducing failures. Log seeds, counterexamples, and key environment state on failure, keep failure artifacts on disk with printed paths, replay before and after fixes, and promote valuable counterexamples into fixed regression tests.
+- **Behavior-oriented layered checks**: follow the repository's existing test runner and fixture conventions rather than building new test infrastructure for small changes; assert only on reachable behavioral outcomes and side effects, avoiding unreachable-branch tests or hollow "runs without crashing / symbol exists" checks. Cover explicit acceptance scenarios, boundary values, protocol vectors, and regressions with fixed cases, consolidating equivalent input and error variants into table-driven or parameterized cases to prevent defensive test bloat. Start with minimal relevant checks and expand proportionally without duplicating effective static CI/linter checks (this never waives independent role verification required by [validation.md](validation.md)).
+
+## Test Integrity Rules
+
+- Never delete, weaken, skip, or rewrite tests merely to make checks pass.
+- Modify tests only when behavioral requirements genuinely change, existing tests are objectively wrong/stale, or coverage is being added for new/changed behavior, documenting the requirement or defect rationale.
+- Prefer focused regression tests for bug fixes and keep fixtures minimal and representative.
+- Independent test developers must derive expectations from confirmed specs and public contracts without mirroring implementation internals, and may edit only test/fixture/verification paths specified in the verification contract.
+
+## Delivery Evidence Supplement
+
+When this convention applies, include in the final report:
+
+- Added or modified tests list
+- Covered behavioral requirements or spec IDs
+- Any deleted, skipped, or weakened tests with justification
+- Actual verification results

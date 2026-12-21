@@ -1,0 +1,50 @@
+---
+summary: Guides visual design philosophy, HCI layering, Return-to-Origin navigation, client trust boundaries, and live verification for Web and GUI interfaces.
+read_when:
+  - Designing or implementing a frontend, Web, or GUI user interface
+  - Changing visual styling, layout, navigation, or interaction flow in a Web or GUI interface
+  - Verifying interface visuals and interactions in a real browser or GUI runtime
+---
+
+# Frontend Implementation Convention
+
+## User Intent and Visual Direction
+
+- Follow the user's explicit scope, specifications, and visual constraints first. Keep utility interfaces clear and restrained, skipping gratuitous decoration and excess motion.
+- When visual direction is open, establish a coherent spatial system, typographic hierarchy, and color tone tailored to the domain before coding, rather than defaulting to a single vendor's cool-gray template.
+
+## HCI & Browsing Experience Philosophy
+
+### Spatial & Action Layering (Canvas-First)
+
+- Reserve the primary viewport canvas for information itself (frequent browsing, scanning, reading, and orientation) so content holds visual priority.
+- Layer actions naturally by real-world frequency: keep **high-frequency actions directly reachable on the primary surface** (such as direct status transitions on board cards, inline toggles, and instant filtering) rather than hiding them in detail pages or secondary layers for superficial simplicity; tuck **low-frequency or transient actions (create, edit, configure) into on-demand secondary layers** (dialogs, drawers, popovers) so persistent forms do not crowd the main canvas, and restore prior browsing position and trigger focus on dismissal.
+- Reserve persistent side-by-side panes for workflows whose core task requires authoring alongside live output or side-by-side comparison.
+
+### Return-to-Origin Navigation Continuity
+
+- When the same detail or child view can be entered from multiple origin views (such as an overview, list, board, or dashboard), returning must navigate back to the exact origin view the user entered from while preserving its active filters, grouping, and browsing context—never hardcode a jump to one fixed page.
+
+### Design Philosophy & Classic HCI Laws (Derive, Never Clone)
+
+Actively draw on your design world knowledge and distill principles from mature standards and benchmark products—such as **Apple HIG** (including **Liquid Glass** material depth and light philosophy), **Material 3**, **Refactoring UI**, **WCAG 2.2**, and craft patterns from **Stripe**, **Figma**, **Notion**, **Airtable**, and **GitHub Primer**—to derive **creative, domain-fit solutions** grounded in the user's requirements and specs. Never mechanically copy fixed component implementations or impose an ill-fitting aesthetic template onto an unrelated domain.
+
+- **Hick's Law:** Prioritize choices for the current task, defer low-frequency options, and trim visual noise to shorten decision time.
+- **Fitts's Law:** Keep click and tap targets clear, adequately sized, and well spaced, placing frequent actions close to the objects they act on.
+- **Gestalt & Visual Rhythm:** Express grouping and rhythm through whitespace, proximity, alignment, and typographic hierarchy first, adding borders or dividers only where needed.
+- **Recognition over Recall:** Surface available actions and current state through scannable labels, sensible defaults, and explicit state cues to minimize memory load.
+- **Immediate Feedback:** Acknowledge actions as they occur; surface clear progress for long-running operations and report success or failure unambiguously.
+- **Perceived Responsiveness / Doherty Threshold:** When switching views, filtering, or triggering asynchronous updates, immediately present the new view frame with clear loading placeholders or status cues rather than leaving the previous canvas frozen until every asynchronous result settles; avoid stalling a single interaction behind duplicate or redundant serial waits so the interface feels responsive both without delay and under network latency.
+
+## Interaction and Usability
+
+- Make the initial screen immediately usable and give empty states a clear next action. Keep primary actions reachable without scrolling back, and provide clear feedback on both success and failure.
+- Keep typography, table structure, and form hierarchy readable, and align DOM reading order with visual reading order across all in-scope viewports. Omit redundant secondary subtitles or descriptions that merely restate obvious controls—letting spatial grouping, icons, and color reinforce state—while preserving scannable primary labels, sensitive or irreversible action cues, accessible names, and discoverable controls.
+
+## Client and Server Trust Boundary
+
+- In a client-server architecture, use client validation only for timely feedback; enforce business rules, persistence constraints, and concurrency invariants on the server.
+
+## Live Interface Verification
+
+- Verify the interface in its real runtime before claiming completion. Render and exercise browser interfaces in a real browser across all in-scope viewports, confirming zero console or page errors, zero horizontal overflow, and positive width and height for every available interactive control in each tested state. Verify native GUI layout and interactions in the actual runtime.

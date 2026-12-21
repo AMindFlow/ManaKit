@@ -1,0 +1,39 @@
+---
+summary: Records the current project phase, milestone baseline, durable verification entrypoints, and phase-level risks; links daily progress to handoff.
+read_when:
+  - Checking the current project phase, milestone baseline, or phase-level risks
+  - Finding confirmed build, static check, or test verification commands
+  - Syncing project baseline after a phase or milestone transition
+---
+
+# Current State
+
+> Update this file slowly on phase transitions, verification entrypoint changes, or phase-level risk updates. Do not repeat durable facts from [Project Overview](overview.md). For active in-progress work and latest checkpoints, start from the active handoff ([handoff.md](../.agent/handoff.md) on main-line work, or `docs/.agent/handoffs/<branch-or-workpack>.md` on a feature branch / parallel worktree).
+
+## Baseline Status
+
+- **Current Phase**: Repository skeleton initialized (roadmap kept in template state until the user shares a sufficiently complete vision and requirements).
+- **Default Branch**: `main` (GitHub Flow; once a remote repository is configured, all changes go through PRs).
+
+## Phase Focus
+
+- Keep [Project Roadmap](roadmap.md) in template state until the user provides a sufficiently complete vision and requirements, then collaborate to define and confirm concrete phases and exit criteria.
+- Register initial requirements for the confirmed active phase in [Requirements Overview](../requirements/overview.md) and draft initial specs under `docs/specs/spike/`.
+- Refine scope boundaries, domain glossary, and module architecture in [Project Overview](overview.md).
+
+## Open Decisions & Known Risks
+
+- Kickoff roadmap ([Project Roadmap](roadmap.md)) and initial requirements ([Requirements Overview](../requirements/overview.md)) are not yet populated and confirmed.
+- If the tech stack is still `TBD`, confirm it with the user before initial feature implementation and sync root `AGENTS.md` and [Project Overview](overview.md).
+- No application code, automated application tests, or CI pipelines exist yet; while no Git remote is configured, local progress follows explicit user authorization, and full PR workflow resumes via `manakit remote setup` or manual remote setup per [GitHub Flow](../workflow/git.md).
+
+## Verification Entrypoints
+
+- Documentation metadata, relative links, and soft line budgets: `manakit check`
+- Application build, lint, and unit tests: none yet (no application code in repository).
+
+## Suggested Next Reads
+
+- Kickoff priority: [Project Overview](overview.md) and [Project Roadmap](roadmap.md)
+- Cross-session resume: [handoff.md](../.agent/handoff.md) for main-line work, or `docs/.agent/handoffs/<branch-or-workpack>.md` for feature branches / parallel worktrees
+- Requirements & backlog index: [Requirements Overview](../requirements/overview.md)

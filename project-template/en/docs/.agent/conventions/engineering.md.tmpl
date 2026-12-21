@@ -1,0 +1,28 @@
+---
+summary: Guides production code, backend and core logic, shared modules, refactoring, root-cause fixes, and focused cleanup.
+read_when:
+  - Writing, modifying, or refactoring production code, backend or core logic, or shared modules
+  - Fixing bugs or weighing emergency mitigation versus root-cause repair
+  - Deciding abstraction boundaries, input validation, defensive guards, or cleanup scope
+---
+
+# Engineering Implementation Convention
+
+## Implementation Principles
+
+- **Match local idioms**: follow surrounding code style, naming, architecture patterns, and comment density rather than imposing foreign conventions.
+- **Scale planning to impact**: briefly outline affected files and approach before multi-file or architectural edits (proceed directly when explicitly authorized and unambiguous); execute small changes directly.
+- **Minimal sufficiency (YAGNI)**: choose the simplest solution satisfying current requirements; do not add speculative abstractions, configuration knobs, or extension hooks.
+- **Semantic SSOT**: search the repository for existing authoritative implementations before adding components, core logic, or test helpers; reuse shared modules when business semantics match, remove duplicated code everywhere after extracting new shared logic, and note the extraction rationale and impact scope in the delivery summary; avoid premature abstraction over incidental similarity. Never hardcode config, content, environment variables, secrets, or local absolute paths.
+
+## Robustness & Boundaries
+
+- **Fix root causes**: locate and resolve underlying defects rather than hiding symptoms with default fallbacks, blind retries, artificial delays, compatibility shims, or swallowed errors. Only apply controlled stopgaps when explicitly requested by the user, noting the unresolved root cause and scope limits.
+- **Fail fast at trust boundaries**: validate untrusted inputs at system boundaries (user input, network, files, external APIs); trust established internal types, schemas, and contracts. Surface invariant violations explicitly at proper failure boundaries without silently coercing invalid states or panicking unnecessarily.
+- **Justify defensive logic**: add a guard, default, fallback, retry, compatibility shim, or feature flag only when you can name the specific reachable failure path or explicit requirement it serves—otherwise omit it; never weaken security checks, data integrity, or existing contracts.
+
+## Cleanup
+
+- **In-scope cleanup only**: remove only code, files, or artifacts directly obsoleted by the current change; avoid opportunistic unrelated refactoring.
+
+For frontend, Web, or GUI interface work, load [frontend.md](frontend.md) for interface implementation guidance.

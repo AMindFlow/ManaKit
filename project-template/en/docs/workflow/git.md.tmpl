@@ -1,0 +1,56 @@
+---
+summary: Defines GitHub Flow branching, naming and commit formats, two-stage Pre-push and Pre-merge gates, configurable PR review, and Merge Policy fallback.
+read_when:
+  - Creating or naming branches, splitting PRs, organizing parallel worktrees, or merging into main
+  - Writing commit messages, running pre-push checks, or finalizing branch handoff cleanup
+  - Configuring or executing PR review fallback or landing PRs under the configured Merge Policy
+  - Adjusting repository branch protection or PR acceptance and release workflows
+---
+
+# GitHub Flow
+
+Follow [GitHub Flow](https://docs.github.com/en/get-started/using-github/github-flow).
+
+`main` is the default branch and all changes land via PRs. Use a dual-track merge strategy: default to `Merge commit` (`--no-ff`) to preserve milestone commit history and PR boundaries (`git log --first-parent main` gives a clean mainline view); use `Squash and merge` only for small, single-purpose PRs with noisy intermediate history.
+
+Direct pushes or force-pushes to `main` are **prohibited**.
+
+## Branch Naming & Commit Messages
+
+- **Branch naming**: `<type>/<short-slug>` (lowercase letters, digits, hyphens), using `<type>` such as `feat`, `fix`, `docs`, `refactor`, `chore` (e.g., `feat/user-auth`, `fix/link-check`, `docs/git-conventions`).
+- **Commit messages**: concise Conventional Commits `<type>: <concise summary>` using types such as `feat`, `fix`, `docs`, `refactor`, `test`, `chore`.
+
+## Two-Stage Gates (Shift-Left Pre-Push + Pre-Merge Confirmation)
+
+1. **Pre-push Gate (Development / Review Shift-Left)**:
+   - Prefer running `git fetch origin main` locally and syncing the feature branch with latest `origin/main` when needed.
+   - Run `manakit check` and affected local builds/tests before pushing so broken commits do not waste CI or review cycles.
+   - Before normal development or review pushes, record the checkpoint in a separate doc commit `docs: update handoff for <short-sha>` (`<short-sha>` is the last work commit in the batch; local intermediate commits need not update handoff one by one).
+   - On the approved **final pre-merge push** of a feature branch, promote durable conclusions into `docs/specs/` or [current-state.md](../project/current-state.md) and remove `docs/.agent/handoffs/<branch-or-workpack>.md` without recreating it so temporary handoff files never enter `main`.
+2. **Pre-merge Gate (Landing Confirmation)**:
+   - Confirm PR review comments are resolved and any high-risk human approval corresponds to the current HEAD SHA.
+   - Confirm the branch's temporary handoff file has been removed from the pending merge commits.
+   - Confirm required checks and CI pass against the **latest `main`** (if `main` advanced during review, re-sync and re-verify under the Merge Policy below before merging).
+
+## PR Review Configuration & Fallback Ladder
+
+- **Configured PR Review Method**: `<Review Method>` (customizable here and in root `AGENTS.md`, e.g., `@codex review`, independent subagent review, external agent such as Gemini / Codex CLI `/review`, another review bot, or human-only review).
+- **Default cross-family review**: Under `MITNC-1.0`, Gemini reviews Codex-authored changes and Codex reviews Gemini-authored changes in fresh read-only sessions. Automated routing is limited to Gemini and Codex.
+- **Online Review & Fallback Ladder**:
+  1. When configured for online PR review (default: posting `@codex review` on the PR), wait up to 10 minutes; on failure or no response, retry once; after 20 minutes total, fall back to offline review.
+  2. **Fallback Review (Independent Subagent / External Agent / Local CLI)**: When online review is unavailable, times out, or is unconfigured, fall back to local `codex cli /review`, an independent read-only subagent, or a user-specified external agent. Fallback review must obey the session and context isolation rules in [validation.md](../.agent/conventions/validation.md) (fresh session; pass only specs, pinned SHA diff, and raw artifacts — never implementer conclusions).
+  3. **30-Minute Timeout Skip**: If automated review still cannot finish after 30 minutes total, skip automated review, record the timeout, attempted fallbacks, and commit SHA in the PR description/comment, and continue (high-risk changes still require human risk sign-off).
+- **Comment Resolution**: Reply item-by-item in review threads or PR comments. P0 and core-behavior issues must be fixed and re-verified; other comments may be escalated to humans with impact and evidence.
+
+## Merge Policy Configuration & Fallback Ladder
+
+- **Configured Merge Policy**: `<Merge Policy>` (customizable here and in root `AGENTS.md` to fit hosting platform and concurrency).
+- **Three-Tier Capability Ladder (under `auto`, probe repository capabilities and fall back gracefully, reporting the actual path used)**:
+  1. **L1 `merge-queue` (Native Merge Queue)**: When the remote enables GitHub Merge Queue / GitLab Merge Trains and CI listens on `merge_group` (or equivalent), enqueue via `gh pr merge --auto` / `gh mq` or platform equivalent after satisfying Pre-merge Gate.
+  2. **L2 `pr-update-and-merge` (Up-to-Date Branch + PR Merge, Universal Default Fallback)**: When Merge Queue is unavailable (e.g., GitHub Free private repos, Gitea, Bitbucket), verify whether `origin/main` moved; if diverged, update the PR branch (`gh pr update-branch` or local merge of `origin/main` + push), wait for green checks on the new SHA, then merge via dual-track strategy (`gh pr merge --merge`, or `--squash` for trivial single-purpose PRs, or host UI).
+  3. **L3 `local-verify-and-merge` (Local Integration Verification)**: When no remote CI exists or during local-only bootstrap before a remote is configured, integrate latest `main` on the feature branch, pass full local verification, then merge via PR UI or (only when no remote exists and explicitly authorized by the user) `--no-ff` into `main` with recorded deviation; restore PR flow once a remote is configured.
+
+## Parallel Development
+
+- Open separate Issues, remote branches, and PRs per independently reviewable workpack, linking spec IDs, prerequisite PRs, and verification evidence; use separate worktrees for parallel work.
+- Explain coupling boundaries in PR descriptions for tightly linked changes; releases may aggregate related PRs onto a candidate commit for unified build, verification, and human acceptance before merging.

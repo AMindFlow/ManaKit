@@ -1,0 +1,20 @@
+[package]
+name = "manakit"
+version = "0.1.0"
+edition = "2021"
+license-file = "LICENSE"
+description = "Zero-dependency project governance CLI and harness adapter kit."
+
+[[bin]]
+name = "manakit"
+path = "src/main.rs"
+
+[lib]
+name = "manakit"
+path = "src/lib.rs"
+
+[dependencies]
+
+[build-dependencies]
+
+[dev-dependencies]
