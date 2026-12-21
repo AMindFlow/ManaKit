@@ -1,0 +1,84 @@
+---
+summary: Defines managed Markdown frontmatter schema, on-demand discovery protocol, safe bounded preview, authoring rules, and exemptions.
+read_when:
+  - Creating or editing YAML frontmatter on managed Markdown documents
+  - Resolving missing, malformed, ambiguous, or stale document metadata
+  - Adjusting document discovery rules, managed scope, or safe preview commands
+---
+
+# Metadata Convention
+
+## Purpose
+
+Frontmatter acts as a compact discovery interface before an agent loads a document body. Directory and file names narrow candidates; frontmatter confirms which candidates answer the current task without bulk-reading entire doc trees.
+
+## Schema
+
+Every managed document must start with exactly these two discovery fields:
+
+```yaml
+---
+summary: Defines risk tiers, independent verification roles, context isolation, and delivery evidence.
+read_when:
+  - Planning or implementing substantive or high-risk changes
+  - Changing behavior, builds, dependencies, tests, delivery flows, or verification gates
+  - Assigning testing, code review, or final verification roles
+---
+```
+
+- `summary`: single-line declarative sentence, at most 160 characters, stating what durable rules, facts, or decisions the body holds.
+- `read_when`: YAML list of 1 to 5 concrete task triggers, each single-line and at most 120 characters.
+- Use action/condition phrases directly matchable against task intent, paths, planned operations, or risk level.
+- Omit `name` fields; path and top heading already identify the doc. Keep details and step lists in the body.
+
+## Managed Scope & Exemptions
+
+Managed docs requiring this schema:
+
+- Scoped `AGENTS.md` files (subdirectory level)
+- Agent conventions, handoffs, and references (`docs/.agent/`, including `handoff.md` and `handoffs/*.md`)
+- Shared project and workflow docs (`docs/project/`, `docs/requirements/`, `docs/workflow/`)
+- Reusable doc templates (`docs/templates/`)
+
+Exemptions:
+
+- Root `AGENTS.md` (loaded automatically by runtime)
+- `SKILL.md` and other platform-mandated metadata files
+- Thin platform aliases (`GEMINI.md`)
+- Dimension specs under `docs/specs/{spike,official,superseded}/<dimension>.md` (routed structurally via [docs/specs/AGENTS.md](../../specs/AGENTS.md))
+- Generated outputs, archives, and immutable raw snapshots under `docs/requirements/sources/` (indexed by [docs/requirements/overview.md](../../requirements/overview.md))
+
+## On-Demand Discovery Flow
+
+1. Decompose the task into domain, artifacts, planned operations, and risk tier (see [validation.md](validation.md)).
+2. Identify a small set of candidate directories and files from visible names.
+3. Preview scoped `AGENTS.md` frontmatter from outer to inner along candidate paths; load bodies only on match.
+4. Preview candidate frontmatter (excluding structurally routed specs); if a known managed doc is an explicit edit target requiring a full read, read it directly.
+5. Load bodies only where `read_when` matches; re-run discovery if task scope expands.
+
+Files explicitly named by the user count as direct matches. Links inside indexes or bodies identify next candidates only and never authorize bulk loading. Apply role-based context trimming from [validation.md](validation.md) when delegating to subagents.
+
+## Matching & Exception Handling
+
+- Match `read_when` against genuine task intent, not superficial keyword overlap; stop immediately if none match.
+- Missing or malformed frontmatter on a managed doc is a documentation defect, not permission to bulk-read; for ambiguous substantive/high-risk work, read only the narrowest suspect doc and report the gap.
+- If metadata conflicts with body rules, follow the body for the current task and fix both in the same change.
+
+## Authoring Rules
+
+- Draft or update frontmatter before writing or changing the body.
+- Make `summary` distinguish sibling docs rather than repeating the title; make `read_when` items specific and decidable.
+- Sync frontmatter whenever canonical ownership or read triggers change; never create scoped `AGENTS.md` solely to list files.
+
+## Safe Bounded Preview
+
+Always verify line 1 is `---` and cap preview reads to lines 1–20, stopping at closing `---`, to prevent body leakage on malformed files:
+
+- Prefer native bounded line reads (lines 1–20).
+- In shell, use this CRLF-safe bounded command:
+
+```bash
+awk '{ sub(/\r$/, "") } NR==1 && $0 != "---" { exit } NR<=20 { print } NR>1 && $0 == "---" { exit }' docs/<candidate>.md
+```
+
+- Never recursively scan all documentation bodies across the repo by default.

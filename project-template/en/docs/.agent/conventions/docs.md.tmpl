@@ -1,0 +1,81 @@
+---
+summary: Defines documentation SSOT, document roles, update triggers, soft line budgets, and human-agent shared doc governance.
+read_when:
+  - Creating, moving, splitting, merging, deleting, or substantively updating project docs
+  - Changing document metadata, canonical ownership, routing structure, or lifecycle
+  - Recording behavior, architecture, interfaces, workflows, roadmaps, decisions, or current state
+  - Controlling documentation bloat or deciding whether a new doc is warranted
+---
+
+# Documentation Governance Convention
+
+## Single Source of Truth (Canonical Home)
+
+- Keep exactly one canonical home per durable fact.
+- Other docs may summarize briefly and link to the canonical source.
+- Never duplicate long rules or detailed decisions across multiple files.
+
+## New Document Gate
+
+Create a new document only when all four are explicit:
+
+- Canonical ownership location
+- Primary audience
+- Task or lifecycle trigger for reading it
+- Expected lifecycle: `active`, `durable`, `temporary`, or `archived`
+
+If any item is unclear, update an existing canonical doc or defer creating a new file. Define `summary` and `read_when` before drafting managed Markdown docs (see [metadata.md](metadata.md)).
+
+## Document Roles
+
+- **Handoff**: cross-session launchpad at [docs/.agent/handoff.md](../handoff.md) (main-line) or `docs/.agent/handoffs/<branch-or-workpack>.md` (feature branch / parallel worktree, removed before merge); rules in [handoff.md](handoff.md), template in [Handoff Template](../../templates/handoff.md).
+- **Overview**: durable project profile at [docs/project/overview.md](../../project/overview.md) covering goals, scope boundaries, glossary, tech posture, architecture map, and doc ownership.
+- **Roadmap**: phased milestone schedule at [docs/project/roadmap.md](../../project/roadmap.md) with phase goals, deliverables, exit criteria, active phase, and open planning decisions.
+- **Current State**: slow-moving phase baseline at [docs/project/current-state.md](../../project/current-state.md) with current phase, focus, open risks, and verification entrypoints; daily progress lives in active handoffs.
+- **Requirements**: unified requirements register and raw snapshot index at [docs/requirements/overview.md](../../requirements/overview.md).
+- **Dimension Spec**: human-agent contract under `docs/specs/{spike,official,superseded}/<dimension>.md` holding requirements, sources, acceptance criteria, and inline design decisions.
+- **Convention / Workflow**: reusable operational and process rules.
+- **Template**: reusable multi-instance starting points under `docs/templates/`.
+
+## Update Triggers
+
+Sync affected docs in the same change so they reflect current effective behavior and decisions without historical clutter. Update docs when changing:
+
+- Public behavior, architecture, or module ownership
+- APIs, interfaces, data contracts, or development workflows
+- Setup, build, test, deployment, or release pipelines
+- Security assumptions
+- Vision, phase sequence, or exit criteria ([roadmap.md](../../project/roadmap.md))
+- Phase transitions, verification entrypoints, or phase-level risks ([current-state.md](../../project/current-state.md))
+- Active handoff checkpoints ([handoff.md](handoff.md))
+- Confirmed design decisions or conventions
+
+Do not update project docs for typo fixes (unless fixing the doc itself), behavior-preserving internal refactors, pure test tweaks, scratch debugging notes, or routine in-phase progress logs.
+
+## Soft Line Budgets & Routing
+
+- Check file length before expanding a doc; prefer concise indexes with on-demand routed sub-docs over monolithic rulebooks.
+- Soft line budget: 150 lines for general managed Markdown docs; 300 lines for agent docs under `docs/.agent/`.
+- Documentation drift check entrypoint: `manakit check` (enforcing managed scope and exemptions from [metadata.md](metadata.md)).
+- `manakit check` reports line-budget overruns as warnings (exit 0) and fails with non-zero exit code on missing/malformed managed frontmatter or broken relative Markdown links.
+- Immutable raw snapshots under `docs/requirements/sources/` are exempt and routed via [docs/requirements/overview.md](../../requirements/overview.md).
+
+## Human-Agent Shared Docs
+
+- Maintain specs under `docs/specs/{spike,official,superseded}/<dimension>.md` per [sdd.md](../../workflow/sdd.md) and [docs/specs/AGENTS.md](../../specs/AGENTS.md); specs use directory+filename routing without frontmatter.
+- Absorb confirmed plans into roadmap, specs, or handoff/PR records so plans do not become competing sources of truth.
+- Shared docs are human-readable canonical references; agent conventions link to them rather than copying workflows verbatim.
+
+## Scoped `AGENTS.md` Gate
+
+- Add a directory-level `AGENTS.md` only when multiple files in that directory share durable rules, ownership boundaries, or workflow constraints.
+- Never create a scoped `AGENTS.md` solely to list files or repeat frontmatter `summary`/`read_when`.
+
+## Delivery Evidence Supplement
+
+When this convention applies, include in the final report:
+
+- Added or updated docs list
+- Chosen canonical homes
+- Added or fixed routing links and references
+- Docs intentionally left unchanged and why

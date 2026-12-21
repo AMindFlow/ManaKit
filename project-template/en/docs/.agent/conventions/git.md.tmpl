@@ -1,0 +1,46 @@
+---
+summary: Routes branching, two-stage Pre-push/Pre-merge gates, PR review, and Merge Policy fallback to canonical GitHub Flow rules with agent safety constraints.
+read_when:
+  - Creating, naming, switching, merging, or deleting branches, or planning PR splits, reviews, and merges
+  - Staging, committing, writing commit messages, rebasing, cherry-picking, pushing, force-pushing, or resolving conflicts
+  - Modifying Git history, remote refs, or resetting and discarding working tree changes
+---
+
+# Git Operations Convention
+
+## Canonical Source
+
+Before making branch decisions, naming branches, writing commits, or advancing PR review and merge flows, read [docs/workflow/git.md](../../workflow/git.md) (which defines branching, two-stage Pre-push / Pre-merge gates, parallel worktrees, configurable PR review fallback, and Merge Policy tiers). This file adds agent operational safety constraints and does not replace canonical workflow policy.
+
+## Applicability
+
+Applies whenever performing:
+
+- Branch creation, naming, switching, merging, deletion, PR splitting, or landing under Merge Policy
+- Staging files, committing, or writing commit messages (including standalone handoff commits)
+- Tagging, merging, rebasing, cherry-picking, or resolving Git conflicts
+- Pushing, force-pushing, or modifying remote references
+- Resetting, cleaning, restoring, or discarding working tree changes
+
+## Agent Rules
+
+- Read-only status inspection (`git status`, `git diff`, `git log`) without branch or state changes does not require loading [docs/workflow/git.md](../../workflow/git.md).
+- Inspect current branch and working tree state before switching branches or altering history; follow [workspace.md](workspace.md) when uncommitted user edits exist.
+- Never push or force-push directly to `main`; confirm with the user before any destructive or shared-history-rewriting action.
+- Stop and report merge or rebase conflicts to the user unless expected semantics are unambiguous in specs and code.
+- Follow the configured PR review method and fallback ladder in [docs/workflow/git.md](../../workflow/git.md):
+  - While waiting for online review results, prefer environment-native timers/background notifications so the flow does not stall; otherwise delegate waiting to a subagent, or wait directly until completion or the 10/20/30-minute fallback thresholds.
+  - When falling back to local CLI, independent subagent, or external agent review, obey [validation.md](validation.md) isolation boundaries and report the actual review source.
+- Enforce the two-stage gates strictly:
+  - **Pre-push**: sync `origin/main` locally when needed and pass `manakit check` plus relevant local tests; before normal pushes, update the active handoff via a standalone doc commit (`docs: update handoff for <short-sha>`) per [handoff.md](handoff.md); on final pre-merge push, remove the branch's temporary handoff file without recreating it.
+  - **Pre-merge**: probe remote capabilities dynamically under the configured `Merge Policy` (e.g., `git remote get-url origin` and read-only `gh api` check for Merge Queue), falling back across `L1 → L2 → L3` and ensuring required checks pass against latest `main`.
+
+## Delivery Evidence Supplement
+
+When this convention applies, include in the final report:
+
+- Before/after branch and baseline commits (source/target branches or SHAs)
+- Staged files or newly created commit hashes and messages
+- Actual Git commands executed
+- Post-change verification results (including actual PR review source and Merge Policy path used)
+- Preserved or intentionally unstaged user edits, skipped actions, or unresolved conflicts

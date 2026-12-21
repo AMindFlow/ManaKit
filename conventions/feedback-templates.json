@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "templates": [
+    {
+      "template_id": "PRIVACY_TIER_CONFLICT",
+      "message": "隐私等级声明冲突，操作已阻断。",
+      "parameters": {
+        "declared_tier": { "enum": ["cloud-ok", "LOCAL_ONLY"] },
+        "conflicting_tier": { "enum": ["cloud-ok", "LOCAL_ONLY"] },
+        "source": { "enum": ["agents", "overview"] }
+      }
+    },
+    {
+      "template_id": "CONVENTIONS_INTEGRITY_FAILURE",
+      "message": "规范包完整性校验失败。",
+      "parameters": {
+        "reason": { "enum": ["modified", "missing", "unexpected"] },
+        "artifact": { "enum": ["sdd", "git-flow", "testing-and-oracles", "security-fence", "feedback-templates", "manifest", "unregistered"] }
+      }
+    },
+    {
+      "template_id": "UNSAFE_INSTALL_TARGET",
+      "message": "安装目标不满足路径安全要求。",
+      "parameters": {
+        "reason": { "enum": ["symlink", "invalid-version", "not-directory"] }
+      }
+    }
+  ]
+}

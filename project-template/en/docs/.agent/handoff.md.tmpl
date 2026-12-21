@@ -1,0 +1,42 @@
+---
+summary: Stores the active task's cross-session handoff baseline, immediate resume checkpoint, and open risks.
+read_when:
+  - Resuming an ongoing development or documentation task in a new session
+  - Updating the cross-session handoff checkpoint before git push
+---
+
+# Cross-Session Handoff
+
+> Maintenance rules live in [Handoff Convention](conventions/handoff.md). Copy [Handoff Template](../templates/handoff.md) when creating a branch-specific handoff file.
+
+## Baseline
+
+- **Current Branch**: `main`
+- **Related Work Commit**: Initialization baseline (update after first development batch)
+- **Related Issue / PR / Spec**: None (project initialized; first feature workpack not yet started)
+- **Checkpoint Source**: Initialization template
+- **Updated At**: Pending first task commit
+
+## Immediate Resume
+
+- **Completed Progress**:
+  - Initialized `<Project Name>` governance scaffold including multi-agent entrypoints, project docs baseline, SDD and GitHub Flow workflows, 11 agent conventions, and `manakit check` documentation drift gate.
+- **Confirmed Decisions**:
+  - Root [AGENTS.md](../../AGENTS.md) stays in English; project-owned docs follow `<Documentation Language>`.
+  - GitHub Flow (default branch `main`); PR review configured as `<Review Method>`; merge policy configured as `<Merge Policy>`.
+- **Immediate Next Actions**:
+  - Keep [Project Roadmap](../project/roadmap.md) in template state until the user provides a sufficiently complete vision and requirements (do not auto-generate vague phases); once concrete, design and confirm the phased schedule together.
+  - If the tech stack is still `TBD`, confirm it with the user and sync [AGENTS.md](../../AGENTS.md) and [Project Overview](../project/overview.md).
+  - Register initial requirements for the active phase in [Requirements Overview](../requirements/overview.md) and draft specs under `docs/specs/spike/`.
+- **On-Demand Read Paths**:
+  - [AGENTS.md](../../AGENTS.md)
+  - [Project Overview](../project/overview.md)
+  - [Project Roadmap](../project/roadmap.md)
+  - [Current State](../project/current-state.md)
+- **Verification Entrypoints**:
+  - Documentation drift check: `manakit check`
+
+## Open Risks & Blockers
+
+- Kickoff roadmap ([Project Roadmap](../project/roadmap.md)) and initial requirements are not yet confirmed.
+- No application code, automated application tests, or remote Git repository configured yet.
