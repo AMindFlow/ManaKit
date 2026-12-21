@@ -1,32 +1,37 @@
 ---
-summary: 承载项目基于用户愿景拆解的阶段路线图、可预期进度表、当前聚焦阶段与未决规划决策。
+summary: 承载 ManaKit 已确认的 M0 至 M3 阶段路线图、关键交付物、红蓝对抗退出门禁与当前聚焦阶段。
 read_when:
-  - 用户已给出较完整的项目愿景与需求，需要共同设计并确认阶段进度表
-  - 确认当前所处里程碑阶段、验收退出条件或阶段切换时机
-  - 调整远期规划、里程碑顺序或记录待拍板的规划决策
+  - 确认 ManaKit 当前所处里程碑阶段、交付物范围或验收退出条件
+  - 规划当前阶段 spike 规格拆解与跨仓（ManaKit / WorKernel）联调节点
+  - 阶段切换或里程碑验收后更新路线图进度状态
 ---
 
 # 项目路线图（Roadmap）
 
-> **模板保持原则**：在用户尚未给出相对完整的项目愿景与核心需求之前，**保持本文件为模板状态，不要凭空自动划分模糊的 Phase**。当用户提供清晰愿景与需求后，再结合 [项目概述](overview.md) 与用户共同拆解并确认具体阶段进度表；仅对当前已确认阶段拆解需求与 `spike/` 规格，远期阶段停留在路线图层级。
+> 本路线图依据已确认并通过冷启动架构复审的立项规格 [coco_workernel_design_v2.2.md](../requirements/sources/coco_workernel_design_v2.2.md) 制定，与姊妹仓库 `AMindFlow/WorKernel` 保持 `M0 -> M3` 里程碑同步对齐。
 
 ## 愿景与最终目标
 
-- 长期定位、范围边界与技术基线以 [项目概述](overview.md) 为单一事实来源；本路线图聚焦 `ManaKit` 从立项到交付的阶段推进顺序。
-- **用户核心愿景**：<待补充：待用户明确最终希望达成的产品形态、核心需求与关键里程碑结果后填写。>
+- 长期定位与范围边界以 [项目概述](overview.md) 为准。
+- **核心目标**：将 `managit` 的零依赖治理能力升级为完整的 `ManaKit` 工具包，打通双模 `00~99` Obsidian Vault 自动化初始化/防腐化门禁与 `Codex` / `Antigravity (AGY)` 原生宿主适配，支撑 `CoCo` 受控并行研发体验。
 
 ## 阶段进度表
 
-| 阶段 | 阶段目标与关键交付物 | 验收退出条件 | 关联需求 / 规格 | 状态 |
+| 阶段 | 阶段目标与关键交付物 | 验收退出条件（红测门禁） | 关联需求 / 规格 | 状态 |
 | --- | --- | --- | --- | --- |
-| <Phase N> | <待补充：待用户明确较完整的愿景与需求后共同拆解具体阶段与交付物> | <待补充：可观察的交付验收标准> | <待补充> | 待规划 |
+| `M0` | **宿主 Hook 边界实测与迁移契约冻结**：实测当前版本 `Codex` 与 `AGY` 的 `PreToolUse` / `SubagentStart` / `SubagentStop` 拦截能力、参数改写与回执替换边界；确立从 `managit` 演进到 `manakit` CLI 的命令与模板兼容契约。 | 输出 `Codex` 与 `AGY` 宿主钩子能力实测矩阵（明确 Track-A 回执替换支持度与自动升档阈值）；冻结 `M1/M2` `spike/` 规格。 | `MK-REQ-001`、`MK-REQ-004` | 进行中（当前聚焦） |
+| `M1` | **`manakit` 核心 CLI 迁移与通用规范包**：基于 `managit` 零依赖 Rust 底座完成 `manakit` CLI 重命名与平滑兼容（`init` / `finalize` / `check` / `remote`），配置 `Cargo.toml` `license-file = "LICENSE"`，整理 `~/.agents/.coco/manakit/` 版本化规范包布局。 | `cargo test` 全量通过；`manakit check` 对新旧受管仓库与 `docs/requirements/sources/` 例外校验 0 误报；二进制保持零外部运行时依赖。 | `MK-REQ-001`、`MK-REQ-002` | 待开始 |
+| `M2` | **双模 `00~99` Obsidian Vault 引擎（`manakit vault init/check`）**：实现自定义 `vault_path` 下的 `00~99` 目录与 `Dashboard.md` 初始化、现有 Vault 非破坏增量补齐（兼容已有 `10 - Global` 与项目笔记），以及三跳路由、`<=20` 行 Frontmatter、零孤儿文件、`PRIVACY_TIER` / `_workernel` 边界静态门禁。 | 在临时沙盒目录模拟全新 Vault 与存量 `00~99` Vault 升级均零数据覆盖；故意制造超长 Frontmatter、断链孤儿笔记、在 `_workernel/` 手写混入文件或 `LOCAL_ONLY` 越界文件均被 `manakit vault check` 精准检出。 | `MK-REQ-003` | 待开始 |
+| `M3` | **双宿主适配包（`Codex` + `AGY`）与跨仓联调验收**：交付 `adapters/codex` 与 `adapters/agy` 钩子脚本、MCP 挂载模板与 `manakit adapter install/doctor`，联调 `WorKernel` 完成三模式 Subagent 驯化与跨会话断点接续实战。 | 一键安装适配包后，`Codex` 与 `AGY` 在 `native_tamed` 模式下越权读写异轨工位或控制面目录 100% 被拒止；Track-A 若宿主不支持回执净化则 100% 自动路由至 `workernel_managed`。 | `MK-REQ-004`、`MK-REQ-005` | 待开始 |
 
 ## 当前聚焦阶段
 
-- **当前状态**：模板待填充（尚未开始阶段划分；待用户补充较完整的愿景与核心需求后再确定首个推进阶段）
-- **规划边界**：每个已确认推进阶段建议聚焦 1 至 3 个高内聚工作包，避免同时铺开过多分支；不提前编写推测性阶段或规格。
-- **阶段同步**：阶段确认或切换后同步更新 [当前状态](current-state.md) 与 [需求总览](../requirements/overview.md)；具体规格与验收流程见 [SDD 流程](../workflow/sdd.md)。
+- **当前状态**：`M0`（宿主 Hook 边界实测与迁移契约冻结）。
+- **本阶段首要工作包**：
+  1. 协同 `WorKernel` `M0` 探针，实测本机 `Codex` 与 `AGY` 宿主生命周期钩子与 MCP 接入边界，输出宿主准入矩阵。
+  2. 只读审视本机 `/Users/masterbee/Codesktop/skills/managit` 代码与 `/Users/masterbee/Services/Google Drive/Mirrors/hive` 目录范式（仅在 `/tmp` 或测试临时目录做写入测试，严禁触碰真实 Vault），在 `docs/specs/spike/` 冻结 `manakit` CLI 与 `manakit vault` 规格。
+- **阶段同步**：完成 `M0` 退出门禁后同步更新 [当前状态](current-state.md)、[需求总览](../requirements/overview.md) 与 [交接文档](../.agent/handoff.md)。
 
 ## 未决规划决策
 
-- <待补充：进入首个推进阶段前需要用户拍板的关键取舍（如核心范围优先级、技术栈、外部依赖、交付形态）。>
+- `manakit` 是否同时保留 `managit` 兼容软链接别名供存量仓库脚本平滑过渡，在 `M1` CLI 规格中明确锁定。
