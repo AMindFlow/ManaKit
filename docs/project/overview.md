@@ -8,7 +8,7 @@ read_when:
 
 # 项目概述
 
-> 本文件仅记录长期稳定的项目事实，保持精简，不记录短期进展或临时任务状态。完整立项设计快照见 [coco_workernel_design_v2.2.md](../requirements/sources/coco_workernel_design_v2.2.md)。
+> 本文件仅记录长期稳定的项目事实，保持精简，不记录短期进展或临时任务状态。完整立项设计快照见 [coco_workernel_design_v2.2.1.md](../requirements/sources/coco_workernel_design_v2.2.1.md)。
 
 ## 项目名片
 
@@ -40,7 +40,7 @@ read_when:
 | `Dual-Mode 00~99 Vault` | 兼容纯 Harness 模式与 `WorKernel` 受控模式的 `00 - Inbox`、`10 - Global`、`20 - Projects`、`90 - Archive`、`99 - Attachments` Obsidian 知识库结构。 |
 | `3-Hop Progressive Disclosure` | Agent 最多通过 `Vault AGENTS.md` -> 区域索引 -> 目标笔记 `<=20` 行 Frontmatter 三跳定位知识，禁止全库递归扫描。 |
 | `specs_authority` | 项目级单一规格权威开关：`repo`（默认，业务仓 `docs/specs/` 权威）或 `vault`（预研期独立模式），杜绝双写漂移。 |
-| `PRIVACY_TIER` | 知识与证据隐私分级：`cloud-ok` 可落入云盘同步 Vault，`LOCAL_ONLY` 强制拦截并留在 `~/.agents/.coco/` 私有目录。 |
+| `PRIVACY_TIER` | 知识与证据隐私分级：`cloud-ok` 可落入云盘同步 Vault，`LOCAL_ONLY` 强制拦截并按需惰性路由至用户可配置的本机非同步库 `local_private_vault_path`（默认 `~/Documents/CoCo/Vault`，平时不预建）。 |
 | `Harness Taming Hooks` | 安装在 `Codex` / `AGY` 上的生命周期钩子，拦截越权文件/Shell 操作并转发 `WorKernel` 做租约与工位边界核验。 |
 
 ## 技术姿态与架构地图
