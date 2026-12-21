@@ -1,0 +1,765 @@
+use std::env;
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
+use std::path::{Component, Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use std::fs::File;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use std::os::fd::AsRawFd;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use std::sync::Mutex;
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+static CWD_LOCK: Mutex<()> = Mutex::new(());
+#[cfg(target_os = "macos")]
+const O_NOFOLLOW: i32 = 0x0100;
+#[cfg(target_os = "macos")]
+const O_DIRECTORY: i32 = 0x100000;
+#[cfg(all(
+    target_os = "linux",
+    any(
+        target_arch = "aarch64",
+        target_arch = "arm",
+        target_arch = "powerpc",
+        target_arch = "powerpc64"
+    )
+))]
+const O_NOFOLLOW: i32 = 0o100000;
+#[cfg(all(
+    target_os = "linux",
+    any(
+        target_arch = "aarch64",
+        target_arch = "arm",
+        target_arch = "powerpc",
+        target_arch = "powerpc64"
+    )
+))]
+const O_DIRECTORY: i32 = 0o040000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(
+        target_arch = "aarch64",
+        target_arch = "arm",
+        target_arch = "powerpc",
+        target_arch = "powerpc64"
+    ))
+))]
+const O_NOFOLLOW: i32 = 0o400000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(
+        target_arch = "aarch64",
+        target_arch = "arm",
+        target_arch = "powerpc",
+        target_arch = "powerpc64"
+    ))
+))]
+const O_DIRECTORY: i32 = 0o200000;
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+extern "C" {
+    fn fchdir(fd: std::os::raw::c_int) -> std::os::raw::c_int;
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+struct CwdGuard(File);
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+impl Drop for CwdGuard {
+    fn drop(&mut self) {
+        // The descriptor remains open for the entire guard lifetime.
+        if unsafe { fchdir(self.0.as_raw_fd()) } != 0 {
+            // Continuing with an unexpected process cwd could redirect later writes.
+            std::process::abort();
+        }
+    }
+}
+
+const SYNC_MARKERS: &[&str] = &[
+    ".dropbox",
+    ".dropbox.attr",
+    ".owncloudsync.log",
+    ".nextcloudsync.log",
+    ".synologydrive",
+    ".gdrive",
+];
+
+use crate::templates::load_embedded_vault_files;
+
+const PROJECTS: &str = "20 - 🚀 Projects";
+const PROJECT_TEMPLATE: &str = "20 - 🚀 Projects/_template/";
+const PRIVATE_AGENTS: &str = "\
+# AGENTS.md — 本机非云同步隐私知识库 (LOCAL_ONLY)
+
+- **目录定位**：专用于存放 `privacy_tier: LOCAL_ONLY` 的高敏/内网项目知识与 `_workernel/` 账本，结构与主库 `20 - 🚀 Projects/<project_slug>/` 完全同构。
+- **物理隔离红线**：
+  1. 本目录路径由 `~/.agents/.coco/config.json` 的 `local_private_vault_path` 配置（默认 `~/Documents/CoCo/Vault`），严禁指向任何 Google Drive、iCloud Drive 或网络云同步挂载点。
+  2. 本目录下的任何内容严禁复制或投递至云同步主 Vault 或未授权公网远端。
+";
+
+#[derive(Debug, Default)]
+pub struct InitConfig {
+    pub vault: PathBuf,
+    pub private_vault: Option<PathBuf>,
+    pub new_project: Option<String>,
+    pub new_private_project: Option<String>,
+    pub code_path: Option<PathBuf>,
+    pub force: bool,
+}
+
+#[derive(Debug, Default)]
+pub struct CheckConfig {
+    pub root: PathBuf,
+    pub excludes: Vec<String>,
+    pub strict: bool,
+    pub check_orphans: bool,
+    pub repo: Option<PathBuf>,
+    pub allow_local_only: bool,
+    pub verify_approvals: bool,
+    pub pubkey: Option<PathBuf>,
+}
+
+#[path = "vault_check.rs"]
+mod validation;
+
+pub fn check(config: &CheckConfig) -> Result<i32, String> {
+    validation::check(config)
+}
+
+fn home() -> Result<PathBuf, String> {
+    env::var_os("HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .ok_or_else(|| "HOME is required for default vault/code paths".to_string())
+}
+
+fn default_private_vault() -> Result<PathBuf, String> {
+    let config_dir = match env::var_os("COCO_HOME").filter(|value| !value.is_empty()) {
+        Some(path) => PathBuf::from(path),
+        None => home()?.join(".agents/.coco"),
+    };
+    let config_path = config_dir.join("config.json");
+    match fs::read(&config_path) {
+        Ok(bytes) => {
+            if let Some(path) = validation::private_vault_path(&bytes)
+                .map_err(|e| format!("Invalid {}: {e}", config_path.display()))?
+            {
+                if path.trim().is_empty() {
+                    return Err(format!(
+                        "Invalid {}: local_private_vault_path must not be empty",
+                        config_path.display()
+                    ));
+                }
+                return Ok(if path == "~" {
+                    home()?
+                } else if let Some(rest) = path.strip_prefix("~/") {
+                    home()?.join(rest)
+                } else {
+                    PathBuf::from(path)
+                });
+            }
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("Cannot read {}: {e}", config_path.display())),
+    }
+    Ok(home()?.join("Documents/CoCo/Vault"))
+}
+
+// Resolve existing ancestors (including symlinks) before appending missing components.
+fn resolved_path(path: &Path) -> Result<PathBuf, String> {
+    let absolute = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        env::current_dir().map_err(|e| e.to_string())?.join(path)
+    };
+    let mut resolved = PathBuf::new();
+    for component in absolute.components() {
+        // A file (or a symlink to one) cannot be traversed, even by `..`.
+        match fs::metadata(&resolved) {
+            Ok(meta) if !meta.is_dir() => {
+                return Err(format!("Not a directory: {}", resolved.display()));
+            }
+            Ok(_) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("Cannot inspect {}: {e}", resolved.display())),
+        }
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                resolved.pop();
+            }
+            other => {
+                resolved.push(other.as_os_str());
+                match fs::symlink_metadata(&resolved) {
+                    Ok(_) => {
+                        resolved = fs::canonicalize(&resolved)
+                            .map_err(|e| format!("Cannot resolve {}: {e}", resolved.display()))?;
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                    Err(e) => return Err(format!("Cannot inspect {}: {e}", resolved.display())),
+                }
+            }
+        }
+    }
+    Ok(resolved)
+}
+
+fn cloud_path(path: &Path) -> bool {
+    path.components().any(|part| {
+        let part = part.as_os_str().to_string_lossy().to_ascii_lowercase();
+        matches!(
+            part.as_str(),
+            "google drive"
+                | "cloudstorage"
+                | "mobile documents"
+                | "icloud drive"
+                | "onedrive"
+                | "dropbox"
+                | "box"
+                | "nextcloud"
+                | "owncloud"
+                | "synologydrive"
+                | "nutstore"
+        ) || [
+            "google drive",
+            "googledrive-",
+            "onedrive-",
+            "dropbox-",
+            "box-",
+        ]
+        .iter()
+        .any(|prefix| part.starts_with(prefix))
+            || part.contains("com~apple~clouddocs")
+    })
+}
+
+fn forbidden_private_path(path: &Path, forbidden: &Path) -> bool {
+    let path = PathBuf::from(path.to_string_lossy().to_lowercase());
+    let forbidden = PathBuf::from(forbidden.to_string_lossy().to_lowercase());
+    path.starts_with(forbidden)
+}
+
+fn check_dir_sync_markers(dir: &Path) -> Result<(), String> {
+    for marker in SYNC_MARKERS {
+        match fs::symlink_metadata(dir.join(marker)) {
+            Ok(_) => {
+                return Err(format!(
+                    "--private-vault is inside a sync-client directory: {}",
+                    dir.display()
+                ))
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("Cannot inspect {}: {e}", dir.display())),
+        }
+    }
+    Ok(())
+}
+
+fn validate_local_path(resolved: &Path) -> Result<(), String> {
+    let home = resolved_path(&home()?)?;
+    let mut existing = None;
+    for ancestor in resolved.ancestors() {
+        match fs::metadata(ancestor) {
+            Ok(_) => {
+                existing.get_or_insert(ancestor);
+                check_dir_sync_markers(ancestor)?;
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("Cannot inspect {}: {e}", ancestor.display())),
+        }
+        if ancestor == home {
+            break;
+        }
+    }
+    validate_local_mount(existing.ok_or("No existing private vault ancestor")?)
+}
+
+#[cfg(target_os = "macos")]
+fn validate_local_mount(path: &Path) -> Result<(), String> {
+    let output = std::process::Command::new("/sbin/mount")
+        .output()
+        .map_err(|e| format!("Cannot inspect mounts: {e}"))?;
+    if !output.status.success() {
+        return Err("Cannot inspect mounts".into());
+    }
+    let text = String::from_utf8(output.stdout).map_err(|e| e.to_string())?;
+    let mount = text
+        .lines()
+        .filter_map(|line| {
+            let (_, rest) = line.split_once(" on ")?;
+            let (point, options) = rest.rsplit_once(" (")?;
+            let options = options.strip_suffix(')')?;
+            path.starts_with(Path::new(point))
+                .then_some((point, options))
+        })
+        .max_by_key(|(point, _)| point.len());
+    let (_, options) = mount.ok_or("Cannot identify private vault mount")?;
+    let fstype = options.split(',').next().unwrap_or("").trim();
+    if !options.split(',').any(|option| option.trim() == "local")
+        || [
+            "nfs", "smbfs", "afpfs", "webdav", "ftp", "fskit", "macfuse", "osxfuse", "rclone",
+            "drivefs",
+        ]
+        .contains(&fstype)
+    {
+        return Err("--private-vault must be on a local filesystem".into());
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn validate_local_mount(path: &Path) -> Result<(), String> {
+    let text =
+        fs::read_to_string("/proc/mounts").map_err(|e| format!("Cannot inspect mounts: {e}"))?;
+    let mount = text
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            fields.next()?;
+            let point = fields.next()?.replace("\\040", " ");
+            let fstype = fields.next()?;
+            path.starts_with(Path::new(&point))
+                .then_some((point, fstype))
+        })
+        .max_by_key(|(point, _)| point.len());
+    let (_, fstype) = mount.ok_or("Cannot identify private vault mount")?;
+    if [
+        "nfs", "nfs4", "cifs", "smb", "smbfs", "smb3", "webdav", "davfs", "afpfs", "sshfs",
+        "rclone",
+    ]
+    .contains(&fstype)
+        || fstype.starts_with("fuse")
+    {
+        return Err("--private-vault must be on a local filesystem".into());
+    }
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn validate_local_mount(_path: &Path) -> Result<(), String> {
+    Err("Private vault mount validation is unsupported on this platform".into())
+}
+
+fn validate_slug(slug: &str) -> Result<(), String> {
+    if slug.is_empty()
+        || slug.starts_with('.')
+        || matches!(
+            slug,
+            "." | ".." | "_template" | "_workernel" | "node_modules" | "target" | "__pycache__"
+        )
+        || slug.starts_with('-')
+        || slug.contains([
+            '/', '\\', '#', ':', '\'', '"', '[', ']', '{', '}', '|', '>', '*', '?', '&', '!', '%',
+            '@', '`',
+        ])
+        || slug.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err(format!("Invalid project slug: {slug:?}"));
+    }
+    Ok(())
+}
+
+pub fn init(config: &InitConfig) -> Result<(), String> {
+    // Serialize all init path resolution as well as temporary cwd changes.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    let _lock = CWD_LOCK.lock().map_err(|e| e.to_string())?;
+    if config.new_project.is_some() && config.new_private_project.is_some() {
+        return Err("--new-project and --new-private-project are mutually exclusive".to_string());
+    }
+    let slug = config
+        .new_private_project
+        .as_ref()
+        .or(config.new_project.as_ref());
+    if let Some(slug) = slug {
+        validate_slug(slug)?;
+    }
+    let private = config.new_private_project.is_some();
+    let main_root = resolved_path(&config.vault)?;
+    let root = if private {
+        let requested = match &config.private_vault {
+            Some(path) => path.clone(),
+            None => default_private_vault()?,
+        };
+        let resolved = resolved_path(&requested)?;
+        let requested = std::path::absolute(&requested).map_err(|e| e.to_string())?;
+        let forbidden = home()?.join("Vault-Local-Private");
+        let resolved_forbidden = resolved_path(&home()?)?.join("Vault-Local-Private");
+        if forbidden_private_path(&requested, &forbidden)
+            || forbidden_private_path(&resolved, &resolved_forbidden)
+        {
+            return Err("--private-vault must not use ~/Vault-Local-Private".into());
+        }
+        if resolved.starts_with(&main_root) || main_root.starts_with(&resolved) {
+            return Err("--private-vault must be separate from --vault".to_string());
+        }
+        if cloud_path(&requested) || cloud_path(&resolved) {
+            return Err("--private-vault must not be in a cloud-sync path".to_string());
+        }
+        validate_local_path(&resolved)?;
+        requested
+    } else {
+        std::path::absolute(&config.vault).map_err(|e| e.to_string())?
+    };
+    let code_path = match slug {
+        Some(slug) => Some(match &config.code_path {
+            Some(path) => path.clone(),
+            None => home()?.join("Codesktop").join(slug),
+        }),
+        None => None,
+    };
+    let timestamp = current_timestamp()?;
+    let files = load_embedded_vault_files();
+    if private {
+        for dir in [PROJECTS, "90 - 📦 Archive", "99 - 📎 Attachments"] {
+            create_dir(&root, &root.join(dir), true)?;
+        }
+        write_file(
+            &root,
+            "AGENTS.md",
+            PRIVATE_AGENTS.as_bytes(),
+            config.force,
+            true,
+        )?;
+    } else {
+        for file in &files {
+            write_file(&root, &file.rel_path, &file.bytes, config.force, false)?;
+        }
+    }
+    if let (Some(slug), Some(code_path)) = (slug, code_path) {
+        let project = root.join(PROJECTS).join(slug);
+        for dir in ["wiki/specs", "wiki/adr", "handoffs/archive", "inbox"] {
+            create_dir(&root, &project.join(dir), private)?;
+        }
+        for file in &files {
+            let Some(rel) = file.rel_path.strip_prefix(PROJECT_TEMPLATE) else {
+                continue;
+            };
+            let text = std::str::from_utf8(&file.bytes)
+                .map_err(|e| format!("Invalid template {}: {e}", file.rel_path))?;
+            let template = if private {
+                text.replace("cloud-ok", "LOCAL_ONLY")
+                    .replace("配合 [Dashboard.md](../../../Dashboard.md) 聚合查询，", "")
+            } else {
+                text.to_string()
+            };
+            let rendered = template
+                .replace("project: \"{{PROJECT_NAME}}\"", "project: {{PROJECT_NAME}}")
+                .replace("2026-12-21T23:45:00", &timestamp)
+                .replace("{{PROJECT_NAME}}", slug)
+                .replace(
+                    &format!("/Users/masterbee/Codesktop/{slug}"),
+                    &code_path.to_string_lossy(),
+                );
+            let target = format!("{PROJECTS}/{slug}/{rel}");
+            write_file(&root, &target, rendered.as_bytes(), config.force, private)?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn enter_dir(file: &File) -> Result<(), String> {
+    // fchdir borrows a live directory descriptor and does not retain it.
+    if unsafe { fchdir(file.as_raw_fd()) } == 0 {
+        Ok(())
+    } else {
+        Err(format!(
+            "Cannot enter directory: {}",
+            io::Error::last_os_error()
+        ))
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn open_dir(path: &Path) -> io::Result<File> {
+    OpenOptions::new()
+        .read(true)
+        .custom_flags(O_NOFOLLOW | O_DIRECTORY)
+        .open(path)
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn enter_component(component: &Path) -> Result<(), String> {
+    let directory = match open_dir(component) {
+        Ok(directory) => directory,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            match fs::create_dir(component) {
+                Ok(()) => {}
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(format!("Cannot create {}: {e}", component.display())),
+            }
+            open_dir(component)
+                .map_err(|e| format!("Cannot open directory {}: {e}", component.display()))?
+        }
+        Err(e) => {
+            return Err(format!(
+                "Cannot open directory {}: {e}",
+                component.display()
+            ))
+        }
+    };
+    enter_dir(&directory)
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn enter_root(root: &Path, allow_system_aliases: bool) -> Result<(), String> {
+    if !root.is_absolute() {
+        return Err("Vault root must be absolute".into());
+    }
+    enter_dir(&open_dir(Path::new("/")).map_err(|e| e.to_string())?)?;
+    let mut current = PathBuf::from("/");
+    for component in root.components() {
+        if component == Component::RootDir {
+            continue;
+        }
+        let seg = Path::new(component.as_os_str());
+        current.push(seg);
+        if allow_system_aliases
+            && ["/var", "/tmp", "/etc", "/private/var", "/private/tmp"]
+                .iter()
+                .any(|alias| current == Path::new(alias))
+        {
+            match fs::symlink_metadata(seg) {
+                Ok(meta) if meta.file_type().is_symlink() && meta.uid() == 0 => {
+                    let target = fs::canonicalize(seg).map_err(|e| e.to_string())?;
+                    // Rewalk the canonical system target with the same no-follow rule.
+                    enter_root(&target, false)?;
+                    continue;
+                }
+                Ok(_) => {}
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(format!("Cannot inspect {}: {e}", current.display())),
+            }
+        }
+        enter_component(seg)?;
+    }
+    Ok(())
+}
+
+// Caller holds CWD_LOCK. The guard restores cwd before that lock is released.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn with_parent<T>(
+    root: &Path,
+    parent: &Path,
+    require_local_boundary: bool,
+    action: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    let relative = parent.strip_prefix(root).map_err(|e| e.to_string())?;
+    if relative
+        .components()
+        .any(|part| !matches!(part, Component::Normal(_)))
+    {
+        return Err("Vault target must stay inside its root".into());
+    }
+    let _cwd = CwdGuard(File::open(".").map_err(|e| e.to_string())?);
+    enter_root(root, true)?;
+    let root_dev = if require_local_boundary {
+        check_dir_sync_markers(Path::new("."))?;
+        Some(fs::metadata(".").map_err(|e| e.to_string())?.dev())
+    } else {
+        None
+    };
+    for component in relative.components() {
+        enter_component(Path::new(component.as_os_str()))?;
+        if let Some(expected_dev) = root_dev {
+            let current_dev = fs::metadata(".").map_err(|e| e.to_string())?.dev();
+            if current_dev != expected_dev {
+                return Err(
+                    "--private-vault descendant crosses a filesystem mount boundary".into(),
+                );
+            }
+            check_dir_sync_markers(Path::new("."))?;
+        }
+    }
+    action()
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn create_dir(root: &Path, path: &Path, require_local_boundary: bool) -> Result<(), String> {
+    with_parent(root, path, require_local_boundary, || Ok(()))
+}
+
+// Non-macOS/Linux fallback; macOS & Linux writes use pinned directories below.
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn create_dir(root: &Path, path: &Path, require_local_boundary: bool) -> Result<(), String> {
+    fs::create_dir_all(root).map_err(|e| format!("Cannot create {}: {e}", root.display()))?;
+    let mut current = root.to_path_buf();
+    for component in path
+        .strip_prefix(root)
+        .map_err(|e| e.to_string())?
+        .components()
+    {
+        current.push(component);
+        match fs::symlink_metadata(&current) {
+            Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => {}
+            Ok(_) => return Err(format!("Not a regular directory: {}", current.display())),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                fs::create_dir(&current)
+                    .map_err(|e| format!("Cannot create {}: {e}", current.display()))?;
+            }
+            Err(e) => return Err(format!("Cannot inspect {}: {e}", current.display())),
+        }
+        if require_local_boundary {
+            check_dir_sync_markers(&current)?;
+        }
+    }
+    Ok(())
+}
+
+fn write_file(
+    root: &Path,
+    rel: &str,
+    bytes: &[u8],
+    force: bool,
+    require_local_boundary: bool,
+) -> Result<(), String> {
+    let path = root.join(rel);
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        let leaf = path
+            .file_name()
+            .ok_or("Template file must have a filename")?;
+        with_parent(
+            root,
+            path.parent().ok_or("Template file must have a parent")?,
+            require_local_boundary,
+            || {
+                if leaf == ".gitkeep" {
+                    return Ok(());
+                }
+                if force {
+                    match fs::symlink_metadata(leaf) {
+                        Ok(meta) if !meta.is_file() || meta.file_type().is_symlink() => {
+                            return Err(format!("Not a regular file: {}", path.display()));
+                        }
+                        Ok(_) => {
+                            // Unlink the entry, never truncate a possibly shared inode.
+                            fs::remove_file(leaf)
+                                .map_err(|e| format!("Cannot replace {}: {e}", path.display()))?;
+                        }
+                        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                        Err(e) => return Err(format!("Cannot inspect {}: {e}", path.display())),
+                    }
+                }
+                let result = OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .custom_flags(O_NOFOLLOW)
+                    .open(leaf);
+                let mut file = match result {
+                    Ok(file) => file,
+                    Err(e) if !force && e.kind() == io::ErrorKind::AlreadyExists => return Ok(()),
+                    Err(e) => return Err(format!("Cannot write {}: {e}", path.display())),
+                };
+                file.write_all(bytes)
+                    .map_err(|e| format!("Cannot write {}: {e}", path.display()))
+            },
+        )
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        create_dir(
+            root,
+            path.parent().expect("template file has parent"),
+            require_local_boundary,
+        )?;
+        if path.file_name().is_some_and(|name| name == ".gitkeep") {
+            return Ok(());
+        }
+        if force {
+            match fs::symlink_metadata(&path) {
+                Ok(meta) if !meta.is_file() || meta.file_type().is_symlink() => {
+                    return Err(format!("Not a regular file: {}", path.display()));
+                }
+                Ok(_) => {}
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(format!("Cannot inspect {}: {e}", path.display())),
+            }
+        }
+        let result = OpenOptions::new()
+            .write(true)
+            .create(force)
+            .truncate(force)
+            .create_new(!force)
+            .open(&path);
+        let mut file = match result {
+            Ok(file) => file,
+            Err(e) if !force && e.kind() == io::ErrorKind::AlreadyExists => return Ok(()),
+            Err(e) => return Err(format!("Cannot write {}: {e}", path.display())),
+        };
+        file.write_all(bytes)
+            .map_err(|e| format!("Cannot write {}: {e}", path.display()))
+    }
+}
+
+fn current_timestamp() -> Result<String, String> {
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| format!("System clock precedes Unix epoch: {e}"))?
+        .as_secs();
+    Ok(timestamp_from_seconds(seconds))
+}
+
+// Gregorian UTC calendar conversion; std has no local timezone API.
+fn timestamp_from_seconds(seconds: u64) -> String {
+    let mut days = seconds / 86400;
+    let mut year = 1970_u64;
+    let leap = |y: u64| y.is_multiple_of(4) && (!y.is_multiple_of(100) || y.is_multiple_of(400));
+    loop {
+        let year_days = if leap(year) { 366 } else { 365 };
+        if days < year_days {
+            break;
+        }
+        days -= year_days;
+        year += 1;
+    }
+    let months = [
+        31,
+        if leap(year) { 29 } else { 28 },
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ];
+    let mut month = 1;
+    for length in months {
+        if days < length {
+            break;
+        }
+        days -= length;
+        month += 1;
+    }
+    format!(
+        "{year:04}-{month:02}-{:02}T{:02}:{:02}:{:02}",
+        days + 1,
+        seconds / 3600 % 24,
+        seconds / 60 % 60,
+        seconds % 60
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn utc_calendar_boundaries() {
+        for (seconds, expected) in [
+            (0, "1970-01-01T00:00:00"),
+            (951782400, "2000-02-29T00:00:00"),
+            (4107542400, "2100-03-01T00:00:00"),
+        ] {
+            assert_eq!(timestamp_from_seconds(seconds), expected);
+        }
+    }
+}

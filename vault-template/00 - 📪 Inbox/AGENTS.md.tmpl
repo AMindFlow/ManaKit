@@ -1,0 +1,20 @@
+---
+summary: 定义全局收件箱中 proposals（双模只新建待审提案）与 quick-captures（人类随记）的分工及围栏边界。
+read_when:
+  - 决定待沉淀经验应放入全局 00 - 📪 Inbox/proposals 还是项目级 inbox
+  - 核对裸 Harness 模式与 CoCo-WorKernel 模式下对 quick-captures 的读取权限
+---
+
+# AGENTS.md — 00 - 📪 Inbox (全局暂存与审核收件箱)
+
+- **目录定位**：承接尚未晋升至 `10 - 🧠 Global/` 的跨项目经验草案与人类临时随记，作为 Human-in-the-Loop 安全缓冲区。
+
+## 子目录分工与双模权限
+| 子目录 | 裸 Harness 模式 | `CoCo-WorKernel` 模式 | 定位与约束 |
+| :--- | :--- | :--- | :--- |
+| `proposals/` | **仅新建**提案文件 | 经 `workerneld` 受控接口 `RENAME_EXCL` **原子只新建** | 跨项目个人偏好、技术栈避坑或全局决策草案；规范见 [proposals/AGENTS.md](proposals/AGENTS.md) |
+| `quick-captures/` | **只读参考**（除非用户点名整理，不主动读写） | **默认物理禁读**（不进入子代理 `.coco-context/` 切片） | 人类在手机或电脑随手记下的灵感与链接（豁免 frontmatter） |
+
+## 归属与隐私约束
+- 属于**特定单个项目**的新经验，必须写入 `20 - 🚀 Projects/<project>/inbox/`，禁止堆入全局 Inbox。
+- `privacy_tier: LOCAL_ONLY` 的私有项目严禁向本云端全局 `proposals/` 投递任何内容。

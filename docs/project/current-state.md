@@ -1,7 +1,7 @@
 ---
-summary: 记录 ManaKit 当前所处里程碑（M2，M0/M1 已完成）、零依赖 Rust CLI 基线与验证命令入口。
+summary: 记录 ManaKit 当前所处里程碑（M3，M0–M2 已完成）、零依赖 Rust CLI 与双模 Vault 引擎基线及验证入口。
 read_when:
-  - 了解 ManaKit 当前所处阶段、M1 已交付 CLI 能力或阶段性风险
+  - 了解 ManaKit 当前所处阶段、M1/M2 已交付 CLI 与 Vault 能力或阶段性风险
   - 查找当前仓库已确认的文档检查、Rust 构建或测试命令入口
   - 阶段或里程碑切换后同步更新项目现状基线
 ---
@@ -12,13 +12,13 @@ read_when:
 
 ## 基线状态
 
-- **当前阶段**：`M2` — 双模 `00~99` Obsidian Vault 引擎（`M0` 与 `M1` 均已完成；零依赖 Rust `manakit` CLI、`init/finalize/check/remote/conventions`、`.tmpl` 嵌入式模板及 `rust-ci` 已落地）。
+- **当前阶段**：`M3` — 双宿主 `Codex` + `AGY` 适配包与联调（`M0`、`M1`、`M2` 均已完成；零依赖 Rust `manakit` CLI 与双模 `00~99` Vault 引擎 `manakit vault init/check` 已落地）。
 - **默认分支**：`main`（遵循 GitHub Flow；特性开发在独立分支 / `git worktree` 中进行并经交叉审查后合入）。
 - **开源/源码可用协议**：`MIT + NO CLAUDE License (MITNC-1.0)`（`Cargo.toml` 已声明 `license-file = "LICENSE"` 且无 `license = ...`，零外部 crate 依赖）。
 
 ## 阶段焦点
 
-- 依据 [dual-mode-vault.md](../specs/spike/dual-mode-vault.md) 与 `./kickoff/vault-reference/` 黄金模板实现 `manakit vault init/check`。
+- 依据 [harness-taming-hooks.md](../specs/spike/harness-taming-hooks.md) 与 [adapter-installer.md](../specs/spike/adapter-installer.md) 实现 `manakit hook-guard`、嵌入式 `adapters/{codex,agy}/` 与 `manakit attach / adapter install / adapter doctor`。
 
 ## 未决决策与已知风险
 
@@ -29,10 +29,11 @@ read_when:
 
 - 文档防漂移检查：`managit check` 与 `cargo run -- check`
 - 格式化、静态检查与测试：`cargo fmt --all -- --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`
+- Vault 校验基准：`cargo run -- vault check --root /Users/masterbee/Codesktop/CoCo/kickoff/vault-reference --strict`
 
 ## 下一步建议阅读
 
 - 即时接手与下一步动作：[跨会话交接文档](../.agent/handoff.md)
 - 阶段目标与红测门禁：[项目路线图](roadmap.md)
-- 已生效规格：[cli-core-migration.md](../specs/official/cli-core-migration.md)、[versioned-conventions.md](../specs/official/versioned-conventions.md)
-- M2 冻结规格：[dual-mode-vault.md](../specs/spike/dual-mode-vault.md)
+- 已生效规格：[cli-core-migration.md](../specs/official/cli-core-migration.md)、[versioned-conventions.md](../specs/official/versioned-conventions.md)、[dual-mode-vault.md](../specs/official/dual-mode-vault.md)
+- M3 冻结规格：[harness-taming-hooks.md](../specs/spike/harness-taming-hooks.md)、[adapter-installer.md](../specs/spike/adapter-installer.md)

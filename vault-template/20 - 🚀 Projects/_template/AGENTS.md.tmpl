@@ -1,0 +1,26 @@
+---
+summary: 定义项目 {{PROJECT_NAME}} 在知识库中的双模目录权限、隐私一致性门禁与会话恢复动作。
+read_when:
+  - 进入项目 {{PROJECT_NAME}} 开始会话或核对 wiki/handoffs/inbox/_workernel 权限边界
+  - 核对项目 privacy_tier 或 specs_authority 单一事实来源配置
+---
+
+# AGENTS.md — 项目目录规范 ({{PROJECT_NAME}})
+
+- **项目标识**：`{{PROJECT_NAME}}`
+- **隐私等级**：`cloud-ok`（必须与代码仓 `manakit.toml` 声明一致，冲突时报 `PRIVACY_TIER_CONFLICT` 阻断启动）
+- **规格权威源（`specs_authority`）**：默认 `repo`（代码仓 `docs/specs/` 权威，`wiki/specs/` 仅留路由说明）；跨多仓或无代码仓预研项目可设为 `vault`。
+- **通用治理协议**：分层 frontmatter、20 行预览、新建门禁与 SSOT 原则见根目录 [AGENTS.md](../../AGENTS.md)。
+
+## 子目录双模权限边界
+| 子目录 | 裸 Harness 模式 | `CoCo-WorKernel` 模式 | 用途 |
+| :--- | :--- | :--- | :--- |
+| `wiki/` | **硬只读** | **内核硬只读**（仅提取命中切片） | 已审核正式项目知识（README、Roadmap、Specs、ADR、Pitfalls） |
+| `handoffs/` | **可写**（更新 `CURRENT.md`） | `workerneld` **单向渲染投影** `CURRENT.md` | 跨设备 / 跨 Harness 人类可读即时交接视图（旧版归入 `archive/`） |
+| `inbox/` | **可写**（仅新建提案） | 经受控接口 `RENAME_EXCL` **只新建** | 本项目待审知识提案（经人类审核后晋升至 `wiki/`） |
+| `_workernel/` | **严禁手改/不存在** | **`workerneld` 独占读写** | 接入 `CoCo` 后的不可变机器账本（`checkpoints/`、`evidence/`、`approvals/`） |
+
+## 会话启动标准动作
+1. 先读 `handoffs/CURRENT.md` 了解最新进度与当前 Git 分支（`CoCo-WorKernel` 受控恢复以远端租约与 `_workernel/checkpoints/` 为机器权威源）。
+2. 再读 `wiki/README.md` 获取知识地图，对候选 `specs/`、`adr/` 或 `pitfalls.md` 先做 ≤20 行预览，仅加载命中正文。
+3. 新总结的知识必须以原子提案写入 `inbox/`，严禁直接修改 `wiki/`。

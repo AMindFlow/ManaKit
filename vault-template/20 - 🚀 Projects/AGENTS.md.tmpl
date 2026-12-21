@@ -1,0 +1,15 @@
+---
+summary: 定义 20 - 🚀 Projects 下各项目的自包含隔离原则、双模平滑升级结构与项目空间初始化方式。
+read_when:
+  - 在 20 - 🚀 Projects 下新建项目知识空间或确认跨项目隔离边界
+  - 将裸 Harness 项目平滑挂载升级为 CoCo-WorKernel 受控项目
+---
+
+# AGENTS.md — 20 - 🚀 Projects (按项目自包含知识总目录)
+
+- **目录定位**：每个 `privacy_tier: cloud-ok` 的项目在此拥有独立子目录 `20 - 🚀 Projects/<project_slug>/`。
+- **双模平滑兼容**：
+  - **裸 Harness 模式**：使用 `wiki/`（只读正式知识）、`inbox/`（只新建待审提案）、`handoffs/`（人类与裸 Harness 直接维护 `CURRENT.md`）。
+  - **`CoCo-WorKernel` 受控模式**：零迁移复用同一目录，仅由 `workerneld` 额外维护机器账本子目录 `_workernel/`（存放 `project.json`、`checkpoints/CP-*.json`、`evidence/EV-pub-*.json`、`approvals/AP-*.json`），并在 `checkpoint.sync` 时自动渲染覆盖 `handoffs/CURRENT.md`。
+- **跨项目隔离**：单次任务仅允许访问当前目标项目目录（`CoCo` 子代理仅接收所属项目命中切片，物理禁读其他项目）。
+- **新建项目空间**：基于 `_template/` 初始化（过渡期运行 `./init_vault.bash --new-project <project_slug>`，`ManaKit` M2 落地后统一使用 `manakit vault init --project <project_slug>`），切勿手工拼装残缺结构。
