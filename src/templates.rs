@@ -122,6 +122,16 @@ pub fn load_embedded_conventions() -> Vec<LoadedTemplateFile> {
         .collect()
 }
 
+pub fn load_embedded_vault_files() -> Vec<LoadedTemplateFile> {
+    VAULT_TEMPLATE_FILES
+        .iter()
+        .map(|file| LoadedTemplateFile {
+            rel_path: file.rel_path.to_string(),
+            bytes: file.bytes.to_vec(),
+        })
+        .collect()
+}
+
 pub fn load_external_template_files(
     template_root: &Path,
     lang: BuiltInLang,

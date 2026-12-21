@@ -5,4 +5,5 @@ pub mod git;
 pub mod init;
 pub mod remote;
 pub mod templates;
+pub mod vault;
 pub mod wizard;

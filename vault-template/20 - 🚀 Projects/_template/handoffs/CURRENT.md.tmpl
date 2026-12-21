@@ -1,0 +1,30 @@
+---
+project: "{{PROJECT_NAME}}"
+privacy_tier: cloud-ok
+mode: bare
+last_device: unknown
+last_harness: init
+updated: 2026-12-21T23:45:00
+git_branch: main
+git_commit: ""
+status: ready
+---
+
+# 当前交接单 — {{PROJECT_NAME}}
+
+## 1. 基线信息与拉取
+```bash
+cd /Users/masterbee/Codesktop/{{PROJECT_NAME}}
+# git fetch origin && git checkout <wip-branch>
+```
+
+## 2. 即时接手
+- **本轮已完成**：项目知识空间初始化完成。
+- **已确认决策**：`privacy_tier: cloud-ok`，默认 `specs_authority: repo`。
+- **下一步待办**：
+  - [ ] 校对 `wiki/README.md` 本地代码路径与阶段上下文。
+- **最小必读路径**：
+  - [[../wiki/README]]
+
+## 3. 未决风险与阻塞
+- 暂无（写入前确保已剔除密钥、Token、`holdout` 断言细节与大段原始日志）。

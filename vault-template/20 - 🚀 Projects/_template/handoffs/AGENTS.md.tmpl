@@ -1,0 +1,21 @@
+---
+summary: 定义 handoffs/ 中 CURRENT.md 在裸模式与 CoCo 模式下的双模更新/单向投影规则、三段结构与归档约束。
+read_when:
+  - 结束工作、准备跨设备或跨 Harness 切换并更新或查阅 handoffs/CURRENT.md
+  - 归档历史交接快照到 handoffs/archive/
+---
+
+# AGENTS.md — handoffs/ (跨设备与跨 Harness 双模交接区)
+
+- **目录定位**：多台 Mac 或不同 Harness（`Codex` / `agy` / `DSH` / `pi`）跨会话接力的人类可读交接视图。
+- **双模写入边界**：
+  - **裸 Harness 模式（`mode: bare`）**：由当前会话直接覆盖更新 `CURRENT.md`，有保留价值的旧版先归入 `archive/YYYYMMDD-HHMM-<harness>.md`。
+  - **`CoCo-WorKernel` 受控模式（`mode: workernel`）**：仅由 `workerneld` 在每次 `checkpoint.sync` 发布 `_workernel/checkpoints/CP-*.json` 后**自动单向渲染覆盖** `CURRENT.md`（并将旧版归入 `archive/`）；活跃租约期内严禁手工或裸会话直接改写，机器恢复始终以远端租约与 `CP-*.json` 为准。
+
+## `CURRENT.md` 规范
+1. **必填 Frontmatter**（配合 [Dashboard.md](../../../Dashboard.md) 聚合查询，豁免 `read_when`）：`project`、`privacy_tier`、`last_device`、`last_harness`、`updated`、`git_branch`、`git_commit`、`status`；可选 `mode`（`bare` | `workernel`）、`checkpoint_id`、`tags`、`aliases`。
+2. **固定三段结构（软预算 200 行）**：`## 1. 基线信息与拉取` / `## 2. 即时接手`（已完成、已确认决策、下一步、最小必读路径）/ `## 3. 未决风险与阻塞`。
+3. **脱敏与去噪**：严禁写入密钥、Token、`holdout` 隐藏测试细节、大段原始日志或完整源码。
+
+## `archive/` 约束
+- `archive/YYYYMMDD-HHMM-<harness>.md` 仅追加不修改（豁免 frontmatter 校验）；日常启动任务**不要**主动读取 `archive/`。

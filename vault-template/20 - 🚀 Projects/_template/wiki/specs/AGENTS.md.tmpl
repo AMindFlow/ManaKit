@@ -1,0 +1,21 @@
+---
+summary: 定义 wiki/specs/ 的 specs_authority 单源规则、维度单文件命名、ManaKit 三态生命周期与冻结快照约束。
+read_when:
+  - 读取、新增或修订项目模块功能规格、状态机或接口契约
+  - 判断规格权威源在代码仓还是 Vault 以及局部决策与 ADR 的边界
+---
+
+# AGENTS.md — wiki/specs/ (需求与设计规格)
+
+- **目录定位**：存放 `specs_authority = "vault"` 项目的模块功能规格，或在 `specs_authority = "repo"`（代码仓默认模式）下仅存放指向代码仓 `docs/specs/` 的轻量路由说明（严禁两边双写正文）。
+- **双模权限**：**硬只读**。
+- **命名约定**：`<模块或维度名>-spec.md`（全小写连字符，如 `fence-and-leases-spec.md`）。**每个维度最多一个文件**，不按日期或单次任务拆碎文件。
+
+## Frontmatter 与生命周期（对齐 `ManaKit` 三态）
+- 必填：`summary`（≤160 字符）、`read_when`（1–5 条，每条 ≤120 字符）、`status`（`spike` | `official` | `superseded`）。
+- 可选：`superseded_by`（`superseded` 时建议填写 `"[[xxx-spec]]"`）、`updated`、`tags`、`aliases`。总 frontmatter ≤20 行，正文软预算 150 行。
+- 局部设计选择直接写在所属 spec 的 `## 设计决定` 小节内，不单开 ADR；`CoCo-WorKernel` 在 `specs_authority = "vault"` 下执行 `contract.freeze` 时会固化生效 spec 正文与 `spec_sha256`。
+
+## 阅读与修订规范
+1. 修改核心逻辑前先做 ≤20 行预览并核对 `status`，命中后再读正文；若实现与 spec 冲突，先请人类裁决权威口径。
+2. 新增或修订建议以 `action: create | update | supersede` 写入 `../../inbox/<slug>.md`；替换正式规格前先将上一版归档至 `90 - 📦 Archive/`。

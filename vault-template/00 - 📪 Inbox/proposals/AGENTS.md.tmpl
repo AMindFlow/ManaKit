@@ -1,0 +1,31 @@
+---
+summary: 定义全局知识待审提案的命名、分层 frontmatter、RENAME_EXCL 只新建约束、去重与审核晋升闭环。
+read_when:
+  - 向 00 - 📪 Inbox/proposals 新建跨项目个人偏好、规范或技术栈避坑提案
+  - 审核、晋升合并、拒绝或清理全局待审提案
+---
+
+# AGENTS.md — proposals/ (全局知识待审提案)
+
+- **目录定位**：提议沉淀到 `10 - 🧠 Global/` 的跨项目个人偏好、编码品味或避坑总结入口。文件位于本目录即代表待审，不设 `status` 字段。
+- **双模写入权限**：**仅允许新建提案文件，不得修改或删除已有文件**（在 `CoCo-WorKernel` 模式下由 `workerneld` 校验无密钥/无 `holdout` 泄露与 Frontmatter 合规后，通过 `RENAME_EXCL` 原子新建）。
+
+## 命名与 Frontmatter 规范
+- 文件名：`<slug>.md`（全小写连字符主题名，如 `python-asyncio-taskgroup.md`，不拼日期前缀；若同主题已有待审提案，补简短区分词避免撞名）。
+- 顶部 YAML frontmatter（总行数 ≤20；与 [Dashboard.md](../../Dashboard.md) 及根 [AGENTS.md](../../AGENTS.md) 契约一致）：
+```yaml
+---
+action: create # create | update | supersede
+source_harness: agy # codex | agy | dsh | pi | workernel
+source_device: mac-studio # 设备标识
+project: global
+suggested_target: 10 - 🧠 Global/tech-stack/python-asyncio.md
+created: YYYY-MM-DDTHH:MM:SS
+summary: 单行概括本次拟沉淀的结论或个人偏好增量（≤160 字符）。
+read_when:
+  - 具体可判定的任务触发条件（1–5 条，每条 ≤120 字符）
+---
+```
+- **防碎片化与去重**：新建前先对同主题已有 `proposals/` 和目标 `10 - 🧠 Global/` 文件做 ≤20 行预览；若已有权威文档可承载，设 `action: update` 并只写拟增改片段。
+- **正文约束（软预算 100 行）**：写清「触发场景」「验证有效的做法/偏好」「反例或边界」；严禁粘贴对话流水账、大段原始终端日志、密钥凭证或未验证猜想。
+- **晋升闭环**：经人类审核合入 `10 - 🧠 Global/`、拒绝或替代后**直接删除本提案**；若更新或替换了已有正式文档，先将上一版移入 `90 - 📦 Archive/`。

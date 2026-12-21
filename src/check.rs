@@ -97,7 +97,7 @@ fn is_excluded(rel_parts: &[String], excludes: &[Vec<String>]) -> bool {
     })
 }
 
-fn is_block_scalar(s: &str) -> bool {
+pub(crate) fn is_block_scalar(s: &str) -> bool {
     let mut chars = s.chars();
     let Some(first) = chars.next() else {
         return false;
@@ -134,7 +134,7 @@ fn parse_key_line(line: &str) -> Option<(&str, &str)> {
     }
 }
 
-fn parse_list_item(line: &str) -> Option<&str> {
+pub(crate) fn parse_list_item(line: &str) -> Option<&str> {
     let trimmed = line.trim_start_matches(' ');
     let rest = trimmed.strip_prefix('-')?;
     if rest.is_empty() || rest.starts_with(char::is_whitespace) {
@@ -144,7 +144,7 @@ fn parse_list_item(line: &str) -> Option<&str> {
     }
 }
 
-fn unquote_yaml_scalar(raw: &str) -> Result<String, &'static str> {
+pub(crate) fn unquote_yaml_scalar(raw: &str) -> Result<String, &'static str> {
     let text = raw.trim();
     if text.is_empty() {
         return Ok(String::new());
@@ -379,7 +379,7 @@ fn validate_frontmatter(rel: &str, lines: &[&str], result: &mut CheckResult) -> 
     end_idx + 1
 }
 
-fn strip_inline_code(line: &str) -> String {
+pub(crate) fn strip_inline_code(line: &str) -> String {
     let chars: Vec<char> = line.chars().collect();
     let mut out = String::with_capacity(line.len());
     let mut i = 0;
@@ -431,7 +431,7 @@ fn strip_inline_code(line: &str) -> String {
     out
 }
 
-fn extract_markdown_link_targets(line: &str) -> Vec<String> {
+pub(crate) fn extract_markdown_link_targets(line: &str) -> Vec<String> {
     let cleaned = strip_inline_code(line);
     let chars: Vec<char> = cleaned.chars().collect();
     let mut targets = Vec::new();
@@ -524,7 +524,7 @@ fn hex_val(b: u8) -> Option<u8> {
     }
 }
 
-fn parse_link_path(raw_target: &str) -> Option<String> {
+pub(crate) fn parse_link_path(raw_target: &str) -> Option<String> {
     if raw_target.is_empty() {
         return None;
     }
@@ -549,7 +549,7 @@ fn parse_link_path(raw_target: &str) -> Option<String> {
     }
 }
 
-fn parse_fence_open(line: &str) -> Option<(char, usize, &str)> {
+pub(crate) fn parse_fence_open(line: &str) -> Option<(char, usize, &str)> {
     let stripped = line.trim_start_matches(' ');
     let leading = line.len() - stripped.len();
     if leading > 3 {

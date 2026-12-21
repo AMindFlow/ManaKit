@@ -107,6 +107,16 @@ fn main() {
         "duplicate convention path"
     );
 
+    let vault_dir = manifest_dir.join("vault-template");
+    let mut vault = Vec::new();
+    collect_files(&vault_dir, &vault_dir, &mut vault);
+    let vault_paths: BTreeSet<_> = vault.iter().map(|(rel, _)| rel).collect();
+    assert_eq!(
+        vault_paths.len(),
+        vault.len(),
+        "duplicate vault template path"
+    );
+
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
     let dest = out_dir.join("embedded_templates.rs");
     let mut file = fs::File::create(&dest).expect("failed to create embedded_templates.rs");
@@ -120,4 +130,5 @@ fn main() {
     write_slice(&mut file, "ZH_FILES", &zh);
     write_slice(&mut file, "EN_FILES", &en);
     write_slice(&mut file, "CONVENTIONS_FILES", &conventions);
+    write_slice(&mut file, "VAULT_TEMPLATE_FILES", &vault);
 }

@@ -21,7 +21,8 @@ USAGE:
     manakit remote setup [OPTS]   Optionally create/configure remote repository & merge policy
     manakit remote probe [OPTS]   Read-only probe of remote platform and Merge Queue availability
     manakit conventions <install|list|verify> [OPTIONS]
-    manakit vault | adapter       Reserved for future milestones
+    manakit vault <init|check>    Initialize or validate a knowledge vault
+    manakit adapter               Reserved for a future milestone
     manakit --help | --version
 
 Run `manakit <subcommand> --help` for detailed options.
@@ -134,7 +135,8 @@ pub fn run(program: &str, args: &[String]) -> Result<i32, String> {
         "check" => handle_check(&args[1..], &mut stdout),
         "remote" => handle_remote(&args[1..], &mut stdout),
         "conventions" => handle_conventions(&args[1..], &mut stdout),
-        "vault" | "adapter" => Err(format!("{} is reserved for a future milestone", args[0])),
+        "vault" => handle_vault(&args[1..], &mut stdout),
+        "adapter" => Err(format!("{} is reserved for a future milestone", args[0])),
         other => Err(format!(
             "Unknown subcommand '{other}'. Run `manakit --help` for usage."
         )),
@@ -464,4 +466,83 @@ fn handle_conventions(args: &[String], out: &mut impl Write) -> Result<i32, Stri
         _ => unreachable!(),
     }
     Ok(0)
+}
+
+const VAULT_HELP: &str = "\
+manakit vault init [--vault <PATH>] [--private-vault <PATH>]
+    [--new-project <slug> | --new-private-project <slug>] [--code-path <PATH>] [--force]
+    --vault defaults to the current directory.
+    --private-vault defaults to $HOME/Documents/CoCo/Vault (created only for private projects).
+    --code-path defaults to $HOME/Codesktop/<slug>.
+manakit vault check [--root <PATH>] [--exclude <REL>] [--strict] [--check-orphans]
+    [--repo <PATH>] [--allow-local-only] [--verify-approvals] [--pubkey <PATH>]
+    --exclude is repeatable.
+";
+
+fn handle_vault(args: &[String], out: &mut impl Write) -> Result<i32, String> {
+    use crate::vault::{self, CheckConfig, InitConfig};
+    let Some(command) = args.first() else {
+        let _ = write!(out, "{VAULT_HELP}");
+        return Ok(0);
+    };
+    if matches!(command.as_str(), "-h" | "--help") {
+        let _ = write!(out, "{VAULT_HELP}");
+        return Ok(0);
+    }
+    if !matches!(command.as_str(), "init" | "check") {
+        return Err(format!("Unknown vault subcommand: '{command}'"));
+    }
+    let cwd = env::current_dir().map_err(|e| format!("Failed to read cwd: {e}"))?;
+    let mut init_config = InitConfig {
+        vault: cwd.clone(),
+        ..Default::default()
+    };
+    let mut check_config = CheckConfig {
+        root: cwd,
+        ..Default::default()
+    };
+    let mut i = 1;
+    while i < args.len() {
+        let flag = args[i].as_str();
+        if matches!(flag, "-h" | "--help") {
+            let _ = write!(out, "{VAULT_HELP}");
+            return Ok(0);
+        }
+        let path_value = |i: &mut usize| -> Result<PathBuf, String> {
+            Ok(init::expand_user_path(&PathBuf::from(next_val(
+                args, i, flag,
+            )?)))
+        };
+        match (command.as_str(), flag) {
+            ("init", "--vault") => init_config.vault = path_value(&mut i)?,
+            ("init", "--private-vault") => init_config.private_vault = Some(path_value(&mut i)?),
+            ("init", "--code-path") => init_config.code_path = Some(path_value(&mut i)?),
+            ("init", "--new-project") => {
+                init_config.new_project = Some(next_val(args, &mut i, flag)?.to_string())
+            }
+            ("init", "--new-private-project") => {
+                init_config.new_private_project = Some(next_val(args, &mut i, flag)?.to_string())
+            }
+            ("init", "--force") => init_config.force = true,
+            ("check", "--root") => check_config.root = path_value(&mut i)?,
+            ("check", "--exclude") => check_config
+                .excludes
+                .push(next_val(args, &mut i, flag)?.to_string()),
+            ("check", "--strict") => check_config.strict = true,
+            ("check", "--check-orphans") => check_config.check_orphans = true,
+            ("check", "--repo") => check_config.repo = Some(path_value(&mut i)?),
+            ("check", "--allow-local-only") => check_config.allow_local_only = true,
+            ("check", "--verify-approvals") => check_config.verify_approvals = true,
+            ("check", "--pubkey") => check_config.pubkey = Some(path_value(&mut i)?),
+            _ => return Err(format!("Unknown option for vault {command}: '{flag}'")),
+        }
+        i += 1;
+    }
+    if command == "init" {
+        vault::init(&init_config)?;
+        let _ = writeln!(out, "Vault initialization complete.");
+        Ok(0)
+    } else {
+        vault::check(&check_config)
+    }
 }
