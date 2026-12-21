@@ -14,11 +14,11 @@ read_when:
 
 | 需求 / 规格编号 | 概要 | 所属阶段 | 状态 | GitHub Issue | 关联规格 | 原始快照 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `MK-REQ-001` | 零依赖 Rust 治理 CLI 演进（从 `managit` 升级为 `manakit init/finalize/check/remote`，遵循 `MITNC-1.0` `license-file = "LICENSE"` 规范） | `M0`–`M1` | 待拆解 `spike/` | 待建 Issue | 待建 `docs/specs/spike/cli-core-migration.md` | [v2.2 立项规格](sources/coco_workernel_design_v2.2.md) |
-| `MK-REQ-002` | 版本化通用工程方法论包（`~/.agents/.coco/manakit/conventions/`），解耦通用工作流规范与具体项目知识 | `M1` | 待拆解 `spike/` | 待建 Issue | 待建 `docs/specs/spike/versioned-conventions.md` | [v2.2 立项规格](sources/coco_workernel_design_v2.2.md) |
-| `MK-REQ-003` | 双模兼容 `00~99` Obsidian Vault 初始化、存量非破坏升级与静态防腐化门禁（`manakit vault init/check`，支持自定义 `vault_path`、`<=20` 行 Frontmatter、三跳披露、零孤儿、`PRIVACY_TIER` 与 `specs_authority` 校验） | `M2` | 待设计 | 待建 Issue | 待建 `docs/specs/spike/dual-mode-vault.md` | [v2.2 立项规格](sources/coco_workernel_design_v2.2.md) |
-| `MK-REQ-004` | `Codex` 与 `Antigravity (AGY)` 宿主生命周期钩子（`PreToolUse` / `SubagentStart` / `SubagentStop`）、Track-A 回执净化探测与控制面围栏配合 | `M0`、`M3` | 待拆解 `spike/` | 待建 Issue | 待建 `docs/specs/spike/harness-taming-hooks.md` | [v2.2 立项规格](sources/coco_workernel_design_v2.2.md) |
-| `MK-REQ-005` | `manakit adapter install/doctor` 一键宿主挂载与诊断命令、MCP 绑定模板及精简宿主接入 `SKILL.md` | `M3` | 待设计 | 待建 Issue | 待建 `docs/specs/spike/adapter-installer.md` | [v2.2 立项规格](sources/coco_workernel_design_v2.2.md) |
+| `MK-REQ-001` | 零依赖 Rust 治理 CLI 演进（从 `managit` 升级为 `manakit init/finalize/check/remote`，遵循 `MITNC-1.0` `license-file = "LICENSE"` 规范） | `M0`–`M1` | `M1` 规格已冻结 | [#1](https://github.com/AMindFlow/ManaKit/issues/1) | [cli-core-migration.md](../specs/spike/cli-core-migration.md) | [v2.2.1 立项规格](sources/coco_workernel_design_v2.2.1.md) |
+| `MK-REQ-002` | 版本化通用工程方法论包（`~/.agents/.coco/manakit/conventions/`），解耦通用工作流规范与具体项目知识 | `M1` | `M1` 规格已冻结 | [#2](https://github.com/AMindFlow/ManaKit/issues/2) | [versioned-conventions.md](../specs/spike/versioned-conventions.md) | [v2.2.1 立项规格](sources/coco_workernel_design_v2.2.1.md) |
+| `MK-REQ-003` | 双模兼容 `00~99` Obsidian Vault 初始化、存量非破坏升级与静态防腐化门禁（`manakit vault init/check`，支持自定义 `vault_path`、按需惰性 `local_private_vault_path`、`<=20` 行 Frontmatter、三跳披露、零孤儿、`PRIVACY_TIER` 与 `specs_authority` 校验） | `M2` | `M2` 规格已冻结 | [#3](https://github.com/AMindFlow/ManaKit/issues/3) | [dual-mode-vault.md](../specs/spike/dual-mode-vault.md) | [v2.2.1 立项规格](sources/coco_workernel_design_v2.2.1.md) |
+| `MK-REQ-004` | `Codex` 与 `Antigravity (AGY)` 宿主生命周期钩子（`PreToolUse` / `SubagentStart` / `SubagentStop`）、Track-A 回执净化探测与控制面围栏配合 | `M0`、`M3` | `M0` 矩阵已实证 | [#4](https://github.com/AMindFlow/ManaKit/issues/4) | [harness-hook-matrix.md](../specs/official/harness-hook-matrix.md) | [v2.2.1 立项规格](sources/coco_workernel_design_v2.2.1.md) |
+| `MK-REQ-005` | `manakit adapter install/doctor` 一键宿主挂载与诊断命令、MCP 绑定模板及精简宿主接入 `SKILL.md` | `M3` | 待设计 | [#5](https://github.com/AMindFlow/ManaKit/issues/5) | 待建 `docs/specs/spike/adapter-installer.md` | [v2.2.1 立项规格](sources/coco_workernel_design_v2.2.1.md) |
 
 ## 原始需求快照索引（`sources/`）
 
@@ -26,4 +26,5 @@ read_when:
 
 | 文件 | 来源与日期 | 适用范围 | 备注 |
 | --- | --- | --- | --- |
-| [coco_workernel_design_v2.2.md](sources/coco_workernel_design_v2.2.md) | `CoCo (WorKernel + ManaKit)` 项目启动规格说明书 `v2.2`（2026-12-21，通过 `GPT-6 Astra` 冷启动终审） | 原始需求提炼、双仓架构、双模 `00~99` Obsidian Vault 详规、宿主驯化机制、旧仓提取清单与 `M0 -> M3` 路线图 | 保持原字节只读，不直接修改 |
+| [coco_workernel_design_v2.2.1.md](sources/coco_workernel_design_v2.2.1.md) | `CoCo (WorKernel + ManaKit)` 项目启动规格说明书 `v2.2.1`（2026-12-21，当前权威快照） | 修订 `local_private_vault_path` 为用户可配置、默认 `~/Documents/CoCo/Vault` 且按需惰性创建（严禁预建或使用 `~/Vault-Local-Private`） | 权威不可变快照，替代 `v2.2` |
+| [coco_workernel_design_v2.2.md](sources/coco_workernel_design_v2.2.md) | `CoCo (WorKernel + ManaKit)` 项目启动规格说明书 `v2.2`（2026-12-21，历史快照） | 原始冷启动基线 | 已被 `v2.2.1` 替代，保留历史只读 |

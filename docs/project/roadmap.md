@@ -8,7 +8,7 @@ read_when:
 
 # 项目路线图（Roadmap）
 
-> 本路线图依据已确认并通过冷启动架构复审的立项规格 [coco_workernel_design_v2.2.md](../requirements/sources/coco_workernel_design_v2.2.md) 制定，与姊妹仓库 `AMindFlow/WorKernel` 保持 `M0 -> M3` 里程碑同步对齐。
+> 本路线图依据已确认并通过冷启动架构复审的立项规格 [coco_workernel_design_v2.2.1.md](../requirements/sources/coco_workernel_design_v2.2.1.md) 制定，与姊妹仓库 `AMindFlow/WorKernel` 保持 `M0 -> M3` 里程碑同步对齐。
 
 ## 愿景与最终目标
 
@@ -19,19 +19,19 @@ read_when:
 
 | 阶段 | 阶段目标与关键交付物 | 验收退出条件（红测门禁） | 关联需求 / 规格 | 状态 |
 | --- | --- | --- | --- | --- |
-| `M0` | **宿主 Hook 边界实测与迁移契约冻结**：实测当前版本 `Codex` 与 `AGY` 的 `PreToolUse` / `SubagentStart` / `SubagentStop` 拦截能力、参数改写与回执替换边界；确立从 `managit` 演进到 `manakit` CLI 的命令与模板兼容契约。 | 输出 `Codex` 与 `AGY` 宿主钩子能力实测矩阵（明确 Track-A 回执替换支持度与自动升档阈值）；冻结 `M1/M2` `spike/` 规格。 | `MK-REQ-001`、`MK-REQ-004` | 进行中（当前聚焦） |
-| `M1` | **`manakit` 核心 CLI 迁移与通用规范包**：基于 `managit` 零依赖 Rust 底座完成 `manakit` CLI 重命名与平滑兼容（`init` / `finalize` / `check` / `remote`），配置 `Cargo.toml` `license-file = "LICENSE"`，整理 `~/.agents/.coco/manakit/` 版本化规范包布局。 | `cargo test` 全量通过；`manakit check` 对新旧受管仓库与 `docs/requirements/sources/` 例外校验 0 误报；二进制保持零外部运行时依赖。 | `MK-REQ-001`、`MK-REQ-002` | 待开始 |
+| `M0` | **宿主 Hook 边界实测与迁移契约冻结**：实测当前版本 `Codex` 与 `AGY` 的 `PreToolUse` / `SubagentStart` / `SubagentStop` 拦截能力、参数改写与回执替换边界；确立从 `managit` 演进到 `manakit` CLI 的命令与模板兼容契约。 | 输出 `Codex` 与 `AGY` 宿主钩子能力实测矩阵（明确 Track-A 回执替换支持度与自动升档阈值）；冻结 `M1/M2` `spike/` 规格。 | [harness-hook-matrix.md](../specs/official/harness-hook-matrix.md) | 已完成 |
+| `M1` | **`manakit` 核心 CLI 迁移与通用规范包**：基于 `managit` 零依赖 Rust 底座完成 `manakit` CLI 重命名与平滑兼容（`init` / `finalize` / `check` / `remote`），配置 `Cargo.toml` `license-file = "LICENSE"`，整理 `~/.agents/.coco/manakit/` 版本化规范包布局。 | `cargo test` 全量通过；`manakit check` 对新旧受管仓库与 `docs/requirements/sources/` 例外校验 0 误报；二进制保持零外部运行时依赖。 | `MK-REQ-001`、`MK-REQ-002`（`spike/` 已冻结） | 进行中（当前聚焦） |
 | `M2` | **双模 `00~99` Obsidian Vault 引擎（`manakit vault init/check`）**：实现自定义 `vault_path` 下的 `00~99` 目录与 `Dashboard.md` 初始化、现有 Vault 非破坏增量补齐（兼容已有 `10 - Global` 与项目笔记），以及三跳路由、`<=20` 行 Frontmatter、零孤儿文件、`PRIVACY_TIER` / `_workernel` 边界静态门禁。 | 在临时沙盒目录模拟全新 Vault 与存量 `00~99` Vault 升级均零数据覆盖；故意制造超长 Frontmatter、断链孤儿笔记、在 `_workernel/` 手写混入文件或 `LOCAL_ONLY` 越界文件均被 `manakit vault check` 精准检出。 | `MK-REQ-003` | 待开始 |
 | `M3` | **双宿主适配包（`Codex` + `AGY`）与跨仓联调验收**：交付 `adapters/codex` 与 `adapters/agy` 钩子脚本、MCP 挂载模板与 `manakit adapter install/doctor`，联调 `WorKernel` 完成三模式 Subagent 驯化与跨会话断点接续实战。 | 一键安装适配包后，`Codex` 与 `AGY` 在 `native_tamed` 模式下越权读写异轨工位或控制面目录 100% 被拒止；Track-A 若宿主不支持回执净化则 100% 自动路由至 `workernel_managed`。 | `MK-REQ-004`、`MK-REQ-005` | 待开始 |
 
 ## 当前聚焦阶段
 
-- **当前状态**：`M0`（宿主 Hook 边界实测与迁移契约冻结）。
+- **当前状态**：`M1`（`manakit` 核心 CLI 迁移与通用规范包；`M0` 宿主 Hook 实测与契约冻结已完成）。
 - **本阶段首要工作包**：
-  1. 协同 `WorKernel` `M0` 探针，实测本机 `Codex` 与 `AGY` 宿主生命周期钩子与 MCP 接入边界，输出宿主准入矩阵。
-  2. 只读审视本机 `/Users/masterbee/Codesktop/skills/managit` 代码与 `/Users/masterbee/Services/Google Drive/Mirrors/hive` 目录范式（仅在 `/tmp` 或测试临时目录做写入测试，严禁触碰真实 Vault），在 `docs/specs/spike/` 冻结 `manakit` CLI 与 `manakit vault` 规格。
-- **阶段同步**：完成 `M0` 退出门禁后同步更新 [当前状态](current-state.md)、[需求总览](../requirements/overview.md) 与 [交接文档](../.agent/handoff.md)。
+  1. 依据 `docs/specs/spike/{cli-core-migration,versioned-conventions}.md` 先行编写独立 Rust 集成测试。
+  2. 只读参考 `/Users/masterbee/Codesktop/skills/managit`，实现零依赖 Rust `manakit` CLI（`Cargo.toml` `license-file = "LICENSE"`）、`.tmpl` 嵌入式模板与 `~/.agents/.coco/manakit/conventions/` 版本化规范包。
+- **阶段同步**：完成 `M1` 退出门禁后同步更新 [当前状态](current-state.md)、[需求总览](../requirements/overview.md) 与 [交接文档](../.agent/handoff.md)。
 
 ## 未决规划决策
 
-- `manakit` 是否同时保留 `managit` 兼容软链接别名供存量仓库脚本平滑过渡，在 `M1` CLI 规格中明确锁定。
+- `manakit` 已在 [cli-core-migration.md](../specs/spike/cli-core-migration.md) 锁定通过 `argv[0]` 平滑兼容 `managit` 别名调用，且已在 [dual-mode-vault.md](../specs/spike/dual-mode-vault.md) 冻结 `M2` 双模 `00~99` Vault 契约；两宿主的运行期动态 Hook 验真（`all_tool_entries` / `host_toctou` / `transcript_isolation` / `Codex` 崩溃行为）留待 `M3` 安装 `manakit hook-guard` 后动态闭环。
