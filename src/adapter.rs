@@ -8,14 +8,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::check::contract_string;
 use crate::hook_guard::{parse, quote, Json};
-use crate::{init, templates, vault};
+use crate::{templates, vault};
 
 #[path = "adapter_toml.rs"]
 mod toml;
 
 type Result<T> = std::result::Result<T, String>;
-const ATTACH_HELP: &str = "manakit attach --repo <path> --project-slug <slug> --vault <path>\n  [--project-id <id>] [--privacy-tier <cloud-ok|LOCAL_ONLY|local-only>]\n  [--private-vault <path>] [--specs-authority <repo|vault>]\nDefaults: cloud-ok, repo; existing fields are retained when omitted.\nNew project_id defaults to project-slug; manakit_version records this CLI version.\n";
-const ADAPTER_HELP: &str = "manakit adapter install --host <codex|agy|all> --target <repo>\n  [--manakit-bin <path>] [--workernel-mcp-bin <path>] [--force]\nmanakit adapter doctor --target <repo> [--host <codex|agy|all>] [--json]\nInstall writes only repository-local files. Doctor checks configured commands without executing them.\n";
+const ATTACH_HELP: &str = "manakit attach --repo <path> --project-slug <slug> [--vault <path>] [--workspace-home <path>]\n  [--project-id <id>] [--privacy-tier <cloud-ok|LOCAL_ONLY|local-only>]\n  [--private-vault <path>] [--specs-authority <repo|vault>]\nDefaults: cloud-ok, repo; existing fields are retained when omitted.\nVault: --vault > existing binding > config.json > <workspace_home>/Cloud.\nNew project_id defaults to project-slug; manakit_version records this CLI version.\n";
+const ADAPTER_HELP: &str = "manakit adapter install --host <codex|agy|all> --target <repo>\n  [--manakit-bin <path>] [--workernel-mcp-bin <path>] [--force]\nmanakit adapter doctor --target <repo> [--host <codex|agy|all>] [--workspace-home <path>] [--json]\nInstall writes only repository-local files. Doctor checks configured commands without executing them.\n";
 const CONTRACT_KEYS: &[&str] = &[
     "project_slug",
     "project_id",
@@ -60,11 +60,27 @@ fn required<'a>(opts: &BTreeMap<&str, &'a str>, key: &str) -> Result<&'a str> {
         .ok_or_else(|| format!("Missing {key}"))
 }
 fn path(value: &str) -> Result<PathBuf> {
-    let p = init::expand_user_path(Path::new(value));
-    if p.is_absolute() {
-        Ok(p)
-    } else {
-        Ok(env::current_dir().map_err(|e| e.to_string())?.join(p))
+    if value.trim().is_empty() || value.chars().any(char::is_control) {
+        return Err("Path value must be non-empty without control characters".into());
+    }
+    let expanded = vault::expand_tilde(Path::new(value))?;
+    vault::normalize_no_parent_creation(&expanded)
+}
+
+fn repo_bound_path(root: &Path, value: &str) -> Result<PathBuf> {
+    let expanded = vault::expand_tilde(Path::new(value))?;
+    vault::normalize_no_parent_creation(&root.join(expanded))
+}
+
+pub(crate) fn bound_vault_path(repo_root: &Path) -> Result<Option<PathBuf>> {
+    let Some(bytes) = existing(&repo_root.join("manakit.toml"))? else {
+        return Ok(None);
+    };
+    let text = std::str::from_utf8(&bytes).map_err(|e| e.to_string())?;
+    let fields = contract_fields(text)?;
+    match fields.get("vault_path") {
+        Some(value) => Ok(Some(repo_bound_path(repo_root, value)?)),
+        None => Ok(None),
     }
 }
 
@@ -244,6 +260,7 @@ pub fn attach(args: &[String], out: &mut impl Write) -> Result<i32> {
             "--repo",
             "--project-slug",
             "--vault",
+            "--workspace-home",
             "--project-id",
             "--privacy-tier",
             "--private-vault",
@@ -254,11 +271,22 @@ pub fn attach(args: &[String], out: &mut impl Write) -> Result<i32> {
     let root = repo(required(&opts, "--repo")?)?;
     let slug = required(&opts, "--project-slug")?;
     vault::validate_slug(slug)?;
-    let cloud = path(required(&opts, "--vault")?)?;
+    let workspace_home = opts
+        .get("--workspace-home")
+        .map(|value| path(value))
+        .transpose()?;
+    let ws = vault::resolve_workspace_paths(workspace_home.as_deref())?;
     let old = existing(&root.join("manakit.toml"))?;
     let old_text =
         std::str::from_utf8(old.as_deref().unwrap_or_default()).map_err(|e| e.to_string())?;
     let mut fields = contract_fields(old_text)?;
+    let cloud = match opts.get("--vault") {
+        Some(value) => path(value)?,
+        None => match fields.get("vault_path") {
+            Some(value) => repo_bound_path(&root, value)?,
+            None => std::path::absolute(&ws.vault_path).map_err(|e| e.to_string())?,
+        },
+    };
     fields.insert("project_slug".into(), slug.into());
     fields.insert(
         "vault_path".into(),
@@ -292,8 +320,8 @@ pub fn attach(args: &[String], out: &mut impl Write) -> Result<i32> {
     }
     let private = if fields["privacy_tier"] == "LOCAL_ONLY" {
         let private = match fields.get("local_private_vault_path") {
-            Some(value) => path(value)?,
-            None => vault::default_private_vault()?,
+            Some(value) => repo_bound_path(&root, value)?,
+            None => std::path::absolute(&ws.local_private_vault_path).map_err(|e| e.to_string())?,
         };
         fields.insert(
             "local_private_vault_path".into(),
@@ -305,11 +333,17 @@ pub fn attach(args: &[String], out: &mut impl Write) -> Result<i32> {
     };
     validate_contract(&fields)?;
     if let Some(private) = private {
-        if root.starts_with(vault::resolved_path(&cloud)?) {
-            return Err("LOCAL_ONLY repository must not be inside the cloud vault".into());
+        if vault::path_inside_or_equal(&root, &cloud)?
+            || vault::path_inside_or_equal(&root, &ws.vault_path)?
+        {
+            return Err(
+                "LOCAL_ONLY repository must not be inside the cloud or configured cloud vault"
+                    .into(),
+            );
         }
         vault::init(&vault::InitConfig {
-            vault: cloud,
+            workspace_home,
+            vault: Some(cloud),
             private_vault: Some(private),
             new_private_project: Some(slug.into()),
             code_path: Some(root.clone()),
@@ -450,7 +484,11 @@ fn run_inner(args: &[String], out: &mut impl Write) -> Result<i32> {
             out,
         ),
         "doctor" => doctor(
-            &options(&args[1..], &["--target", "--host"], &["--json"])?,
+            &options(
+                &args[1..],
+                &["--target", "--host", "--workspace-home"],
+                &["--json"],
+            )?,
             out,
         ),
         other => Err(format!("Unknown adapter command: {other}")),
@@ -656,15 +694,24 @@ fn doctor(opts: &BTreeMap<&str, &str>, out: &mut impl Write) -> Result<i32> {
         let text = std::str::from_utf8(&bytes).map_err(|e| e.to_string())?;
         let fields = contract_fields(text)?;
         validate_contract(&fields)?;
-        let cloud = root.join(&fields["vault_path"]);
+        let cloud = repo_bound_path(&root, &fields["vault_path"])?;
         if fields["privacy_tier"] == "LOCAL_ONLY" {
-            let private = root.join(&fields["local_private_vault_path"]);
-            vault::validate_private_vault(&cloud, &private)?;
+            let private = repo_bound_path(&root, &fields["local_private_vault_path"])?;
+            let workspace_home = opts
+                .get("--workspace-home")
+                .map(|value| path(value))
+                .transpose()?;
+            let ws = vault::resolve_workspace_paths(workspace_home.as_deref())?;
+            vault::validate_private_vault(&cloud, &private, Some(&ws.vault_path))?;
             if !private.is_dir() {
                 return Err("Private vault directory does not exist".into());
             }
-            if root.starts_with(vault::resolved_path(&cloud)?) {
-                return Err("LOCAL_ONLY repository is inside the cloud vault".into());
+            if vault::path_inside_or_equal(&root, &cloud)?
+                || vault::path_inside_or_equal(&root, &ws.vault_path)?
+            {
+                return Err(
+                    "LOCAL_ONLY repository is inside the cloud or configured cloud vault".into(),
+                );
             }
         } else if !cloud.is_dir() {
             return Err("Vault directory does not exist".into());

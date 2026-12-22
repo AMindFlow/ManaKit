@@ -234,12 +234,7 @@ fn locate_vault_reference_dir() -> Option<PathBuf> {
         }
         cur = dir.parent();
     }
-    let fallback = PathBuf::from("/Users/masterbee/Codesktop/CoCo/kickoff/vault-reference");
-    if fallback.is_dir() {
-        Some(fallback)
-    } else {
-        None
-    }
+    None
 }
 
 fn base64_encode(bytes: &[u8]) -> String {

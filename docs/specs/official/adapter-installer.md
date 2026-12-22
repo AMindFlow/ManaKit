@@ -28,8 +28,10 @@
    - 若目标文件已存在且内容与模板不一致，未传 `--force` 时返回非零并保留原文件；传入 `--force` 时原子替换。拒绝任何符号链接路径。
 
 3. **`MK-ADAPT-003`（`manakit attach` 与 `manakit adapter doctor` 真宿主结构校验）**：
-   - `manakit attach` 契约与 `LOCAL_ONLY` 惰性创建语义保持不变。
-   - `manakit adapter doctor --target <repo> [--host <codex|agy|all>] [--json]` 必须只读校验（不执行配置中的外部命令）：
+   - `manakit attach --repo <path> --project-slug <slug>` 支持可选 `--vault`、`--private-vault` 和 `--workspace-home`。主库优先级为 CLI `--vault` > 既有 `manakit.toml` 的 `vault_path` > 配置解析结果（详见[统一工作区契约](dual-mode-vault.md#mk-vault-004-统一工作区与零硬编码m352)）。既有相对绑定按项目根解析。
+   - `LOCAL_ONLY` 隐私库优先级为 CLI `--private-vault` > 既有 `local_private_vault_path` > 配置解析结果；仅此模式惰性创建隐私库。`cloud-ok` 校验选定主库，不创建任何其他工作区目录；缺省主库未初始化时返回 `Invalid vault: missing AGENTS.md`。
+   - attach 和 doctor 都拒绝隐私库与实际主库或配置主库重叠；doctor 可用 `--workspace-home` 指定同一工作区边界，保持只读。
+   - `manakit adapter doctor --target <repo> [--host <codex|agy|all>] [--workspace-home <path>] [--json]` 必须只读校验（不执行配置中的外部命令）：
      - 校验 `manakit.toml` 及对应 Vault 目录合法性；
      - 对 `agy`：校验 `.agents/plugins/coco-workernel/plugin.json`（合法 JSON、非空 `name`、未 `disabled: true`）、`mcp_config.json`（`mcpServers.workernel.command` 可执行）、`hooks.json`（严格校验顶层具名 Hook 对象而非裸 `"hooks"`、`PreToolUse`/`PostToolUse` 分组结构、`SessionStart`/`Stop` 扁平 handler 数组且指向 `hook-guard --host agy`）、`SKILL.md` 与 `.agents/agents/track-*.md`；
      - 对 `codex`：校验 `.codex/hooks.json`、`.codex/config.toml`（`[mcp_servers.workernel]` 可执行）与 `.codex/skills/coco-workernel/SKILL.md`；

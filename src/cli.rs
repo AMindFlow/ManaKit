@@ -1,6 +1,6 @@
 use std::env;
 use std::io::{self, IsTerminal, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::check;
 use crate::init::{self, InitConfig};
@@ -473,11 +473,11 @@ fn handle_conventions(args: &[String], out: &mut impl Write) -> Result<i32, Stri
 }
 
 const VAULT_HELP: &str = "\
-manakit vault init [--vault <PATH>] [--private-vault <PATH>]
+manakit vault init [--workspace-home <PATH>] [--vault <PATH>] [--private-vault <PATH>]
     [--new-project <slug> | --new-private-project <slug>] [--code-path <PATH>] [--force]
-    --vault defaults to the current directory.
-    --private-vault defaults to $HOME/Documents/CoCo/Vault (created only for private projects).
-    --code-path defaults to $HOME/Codesktop/<slug>.
+    Workspace: --workspace-home > COCO_WORKSPACE_HOME > config.json > $HOME/Documents/CoCo.
+    Vault: --vault > repo manakit.toml > config.json > <workspace_home>/Cloud.
+    --private-vault is created only for private projects; --code-path defaults to <codesktop_dir>/<slug>.
 manakit vault check [--root <PATH>] [--exclude <REL>] [--strict] [--check-orphans]
     [--repo <PATH>] [--allow-local-only] [--verify-approvals] [--pubkey <PATH>]
     --exclude is repeatable.
@@ -497,10 +497,7 @@ fn handle_vault(args: &[String], out: &mut impl Write) -> Result<i32, String> {
         return Err(format!("Unknown vault subcommand: '{command}'"));
     }
     let cwd = env::current_dir().map_err(|e| format!("Failed to read cwd: {e}"))?;
-    let mut init_config = InitConfig {
-        vault: cwd.clone(),
-        ..Default::default()
-    };
+    let mut init_config = InitConfig::default();
     let mut check_config = CheckConfig {
         root: cwd,
         ..Default::default()
@@ -513,12 +510,16 @@ fn handle_vault(args: &[String], out: &mut impl Write) -> Result<i32, String> {
             return Ok(0);
         }
         let path_value = |i: &mut usize| -> Result<PathBuf, String> {
-            Ok(init::expand_user_path(&PathBuf::from(next_val(
-                args, i, flag,
-            )?)))
+            let raw = next_val(args, i, flag)?;
+            if raw.trim().is_empty() || raw.starts_with("--") || raw.chars().any(char::is_control) {
+                return Err(format!("Option {flag} requires a valid path value."));
+            }
+            let expanded = vault::expand_tilde(Path::new(raw))?;
+            std::path::absolute(expanded).map_err(|e| e.to_string())
         };
         match (command.as_str(), flag) {
-            ("init", "--vault") => init_config.vault = path_value(&mut i)?,
+            ("init", "--vault") => init_config.vault = Some(path_value(&mut i)?),
+            ("init", "--workspace-home") => init_config.workspace_home = Some(path_value(&mut i)?),
             ("init", "--private-vault") => init_config.private_vault = Some(path_value(&mut i)?),
             ("init", "--code-path") => init_config.code_path = Some(path_value(&mut i)?),
             ("init", "--new-project") => {
