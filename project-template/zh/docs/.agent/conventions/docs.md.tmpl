@@ -39,6 +39,16 @@ read_when:
 - **规则/规范（Convention / Workflow）**：面向开发者或代理的可复用行为与流程约束。
 - **模板（Template）**：位于 `docs/templates/`，包含占位提示的可复用起点，不承载具体项目事实。
 
+## 双速知识同步律（即时落盘 vs 转手延后）
+
+- **即时同步项（出现当轮立即落盘，严禁拖到会话末尾被上下文压缩吞噬）**：
+  1. 人类偏好与纠正 -> 当轮经 `vault.propose` 投递至 `<ACTIVE_VAULT>/00 - 📪 Inbox/proposals/<slug>.md`（`LOCAL_ONLY` 项目硬阻断写入云端全局 `proposals/`）；
+  2. 已验证踩坑与关键架构权衡 -> 当轮经 `vault.propose` 投递至 `<ACTIVE_VAULT>/20 - 🚀 Projects/<project_slug>/inbox/<slug>.md`（目标 `wiki/pitfalls.md` 或 `wiki/adr/`）；
+  3. 规格变更（Specs）-> 当轮更新权威规格（`specs_authority = "repo"` 改 `docs/specs/`，`"vault"` 投递项目 `inbox/`）；
+  4. 工程规范更改（Conventions）-> 当轮更新 `AGENTS.md` / `docs/workflow/`（跨项目个人通用规范同步投递全局 `proposals/`）。
+- **延后同步项（仅在转手交接、跨设备切换、会话收尾或里程碑切换时补齐，日常单会话编码免频繁刷写）**：
+  - [docs/.agent/handoff.md](../handoff.md)、Vault `handoffs/CURRENT.md`、[docs/project/current-state.md](../../project/current-state.md) 与 [docs/project/overview.md](../../project/overview.md)。
+
 ## 更新触发条件
 
 受影响的文档须在同一变更中同步更新，仅反映当前有效行为与决策；除非直接服务于后续决策，否则不写入历史过程痕迹。
@@ -94,6 +104,7 @@ read_when:
 
 适用本规范时，交付报告中须补充：
 
+- **《四类即时知识同步回执》**：逐项列出本轮新增的（1）人类偏好与纠正、（2）已验证踩坑与权衡、（3）规格变更、（4）规范更改的落盘路径；无新增项须显式标注 `none`
 - 新建或更新的文档列表
 - 所选权威归属位置
 - 新建或修正的路由链接与引用

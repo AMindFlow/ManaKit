@@ -11,21 +11,20 @@ read_when:
 
 ## 基线信息
 
-- **当前分支**：`main`（随 M3 PR 合入生效）
-- **当前阶段**：`M0`–`M3` 全部完成
-- **关联立项规格**：[coco_workernel_design_v2.2.1.md](../requirements/sources/coco_workernel_design_v2.2.1.md)
-- **Checkpoint 来源**：手工提炼（M3 结项收口，2026-12-22）
+- **当前分支**：`main`（随 M3.5 PR 合入生效）
+- **当前阶段**：`M0`–`M3.5` 全部完成
+- **关联立项规格**：[coco_workernel_design_v2.2.2.md](../requirements/sources/coco_workernel_design_v2.2.2.md)
+- **Checkpoint 来源**：手工提炼（M3.5 人类首次试用收口，2026-12-22）
 
 ## 即时接手
 
-- **已完成进展（`M0`–`M3` 全部闭环）**：
-  - `M1`：零依赖 Rust `manakit` CLI（`init/finalize/check/remote/conventions` + `managit` 别名）。
-  - `M2`：双模 `00~99` Obsidian Vault 引擎（`manakit vault init/check`，1:1 对齐 `check_vault.py --strict`、`_workernel/` 边界、惰性 `LOCAL_ONLY` 隔离与 ECDSA P-256 JCS `AP-*.json` 验签）。
-  - `M3`：纯 Rust `manakit hook-guard --host <agy|codex>`、嵌入式 `adapters/{codex,agy}/` 模板包与 `manakit attach` / `manakit adapter install` / `manakit adapter doctor`；晋升 [harness-taming-hooks.md](../specs/official/harness-taming-hooks.md) 与 [adapter-installer.md](../specs/official/adapter-installer.md) 至 `official/`（`docs/specs/spike/` 已清空）。
+- **已完成进展（`M0`–`M3.5` 全部闭环）**：
+  - `M1`–`M3`：零依赖 Rust `manakit` CLI、双模 `00~99` Obsidian Vault 引擎、`manakit hook-guard`、`manakit attach / adapter install / adapter doctor`。
+  - `M3.5`：AGY 原生插件包（`.agents/plugins/coco-workernel/{plugin.json,mcp_config.json,hooks.json,skills/coco-workernel/SKILL.md}`，命名 Hook + 扁平 `SessionStart`/`Stop`）、Codex `.codex/config.toml`、`hook-guard` AGY 严格 protojson 输出与 Leader 主会话非自锁防护、四层双速知识同步律与《四类即时知识同步回执》全模板植入；晋升 [adapter-installer.md](../specs/official/adapter-installer.md)、[harness-taming-hooks.md](../specs/official/harness-taming-hooks.md) 与 [two-speed-knowledge-sync.md](../specs/official/two-speed-knowledge-sync.md) 至 `official/`（`docs/specs/spike/` 已清空）。
 - **待按需读取路径**：
-  - [harness-taming-hooks.md](../specs/official/harness-taming-hooks.md)
   - [adapter-installer.md](../specs/official/adapter-installer.md)
-  - [dual-mode-vault.md](../specs/official/dual-mode-vault.md)
+  - [harness-taming-hooks.md](../specs/official/harness-taming-hooks.md)
+  - [two-speed-knowledge-sync.md](../specs/official/two-speed-knowledge-sync.md)
 - **验证入口**：
   - `cargo fmt --all -- --check && cargo clippy --all-targets -- -D warnings && cargo test && cargo run -- check && managit check`
 

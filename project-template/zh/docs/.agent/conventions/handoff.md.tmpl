@@ -19,6 +19,7 @@ read_when:
 
 ## 触发与提交时机
 
+- **延后同步定位（减少摩擦）**：`docs/.agent/handoff.md` 与 Vault `handoffs/CURRENT.md` 属于**延后同步项**——日常单会话连续编码无需每轮刷写；仅在准备转手给其他 Agent、跨设备切换、推送收口、离场打卡或里程碑切换时补齐。人类偏好、踩坑、规格与规范更改仍遵循 [docs.md](docs.md) 的即时同步律当轮落盘。
 - **每次 `git push` 之前（主触发）**：完成本批待推送工作提交并确认最新工作 commit 的 short SHA 后，在 `push` 前追加一次**单独的文档提交（doc commit）**，仅更新当前任务对应的交接文档（主线更新 [docs/.agent/handoff.md](../handoff.md)，特性分支/并行 worktree 更新 `docs/.agent/handoffs/<branch-or-workpack>.md`），不与代码、测试或规格改动混在同一个提交中；本地多轮中间工作提交无需逐次更新交接文档。
 - **本地空闲 / 离场触发（无远端或未触发 `push` 时）**：连续对话中的上下文压缩交由 Agent 原生自动 `compact` 处理，无需因“上下文接近上限”提前写交接；但当从用户输入可判断其即将长时间离开、或本轮阶段性任务已完结且预计隔段时间才续作时，应在完成当前任务后更新对应的本地交接文档，并在最终回复末尾明确提示用户“下一轮请新开会话从交接文档接手，避免旧会话缓存过期后重算 prefill 浪费 token”。
 - 交接文档独立提交统一采用提交信息 `docs: update handoff for <short-sha>`（`<short-sha>` 为本批待推送的最后一个工作提交短哈希，格式规范见 [docs/workflow/git.md](../../workflow/git.md) 与 [git.md](git.md)）。

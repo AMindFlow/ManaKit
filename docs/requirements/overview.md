@@ -18,7 +18,7 @@ read_when:
 | `MK-REQ-002` | 版本化通用工程方法论包（`~/.agents/.coco/manakit/conventions/`），解耦通用工作流规范与具体项目知识 | `M1` | 已完成 | [#2](https://github.com/AMindFlow/ManaKit/issues/2) | [versioned-conventions.md](../specs/official/versioned-conventions.md) | [v2.2.1 立项规格](sources/coco_workernel_design_v2.2.1.md) |
 | `MK-REQ-003` | 双模兼容 `00~99` Obsidian Vault 初始化、存量非破坏升级与静态防腐化门禁（`manakit vault init/check`，支持自定义 `vault_path`、按需惰性 `local_private_vault_path`、`<=20` 行 Frontmatter、三跳披露、零孤儿、`PRIVACY_TIER` 与 `specs_authority` 校验） | `M2` | 已完成 | [#3](https://github.com/AMindFlow/ManaKit/issues/3) | [dual-mode-vault.md](../specs/official/dual-mode-vault.md) | [v2.2.1 立项规格](sources/coco_workernel_design_v2.2.1.md) |
 | `MK-REQ-004` | `Codex` 与 `Antigravity (AGY)` 宿主生命周期钩子（`PreToolUse` / `SubagentStart` / `SubagentStop`）、Track-A 回执净化探测与控制面围栏配合 | `M0`、`M3` | 已完成 | [#4](https://github.com/AMindFlow/ManaKit/issues/4) | [harness-hook-matrix.md](../specs/official/harness-hook-matrix.md)、[harness-taming-hooks.md](../specs/official/harness-taming-hooks.md) | [v2.2.1 立项规格](sources/coco_workernel_design_v2.2.1.md) |
-| `MK-REQ-005` | `manakit adapter install/doctor` 一键宿主挂载与诊断命令、MCP 绑定模板及精简宿主接入 `SKILL.md` | `M3` | 已完成 | [#5](https://github.com/AMindFlow/ManaKit/issues/5) | [adapter-installer.md](../specs/official/adapter-installer.md) | [v2.2.1 立项规格](sources/coco_workernel_design_v2.2.1.md) |
+| `MK-REQ-005` | `manakit adapter install/doctor` 一键宿主挂载与诊断命令（AGY 原生 `.agents/plugins/coco-workernel/` 插件包 + Codex `.codex/config.toml`）、MCP 绑定模板与四层双速知识同步规范模板 | `M3`、`M3.5` | 已完成 | [#5](https://github.com/AMindFlow/ManaKit/issues/5) | [adapter-installer.md](../specs/official/adapter-installer.md)、[two-speed-knowledge-sync.md](../specs/official/two-speed-knowledge-sync.md) | [v2.2.2 立项规格](sources/coco_workernel_design_v2.2.2.md) |
 
 ## 原始需求快照索引（`sources/`）
 
@@ -26,5 +26,6 @@ read_when:
 
 | 文件 | 来源与日期 | 适用范围 | 备注 |
 | --- | --- | --- | --- |
-| [coco_workernel_design_v2.2.1.md](sources/coco_workernel_design_v2.2.1.md) | `CoCo (WorKernel + ManaKit)` 项目启动规格说明书 `v2.2.1`（2026-12-21，当前权威快照） | 修订 `local_private_vault_path` 为用户可配置、默认 `~/Documents/CoCo/Vault` 且按需惰性创建（严禁预建或使用 `~/Vault-Local-Private`） | 权威不可变快照，替代 `v2.2` |
+| [coco_workernel_design_v2.2.2.md](sources/coco_workernel_design_v2.2.2.md) | `CoCo (WorKernel + ManaKit)` 项目启动规格说明书 `v2.2.2`（2026-12-22，当前权威快照） | 新增 §2.5 第 5 条四层双速知识同步律与《四类即时知识同步回执》，对齐 M3.5 人类首次试用收口标准 | 权威不可变快照，替代 `v2.2.1` |
+| [coco_workernel_design_v2.2.1.md](sources/coco_workernel_design_v2.2.1.md) | `CoCo (WorKernel + ManaKit)` 项目启动规格说明书 `v2.2.1`（2026-12-21，历史快照） | 修订 `local_private_vault_path` 为用户可配置、默认 `~/Documents/CoCo/Vault` 且按需惰性创建 | 已被 `v2.2.2` 替代，保留历史只读 |
 | [coco_workernel_design_v2.2.md](sources/coco_workernel_design_v2.2.md) | `CoCo (WorKernel + ManaKit)` 项目启动规格说明书 `v2.2`（2026-12-21，历史快照） | 原始冷启动基线 | 已被 `v2.2.1` 替代，保留历史只读 |

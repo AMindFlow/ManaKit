@@ -12,7 +12,7 @@ read_when:
 
 ## 基线状态
 
-- **当前阶段**：`M0`–`M3` 已全部完成（零依赖 Rust `manakit` CLI、版本化规范包、双模 `00~99` Vault 引擎、`manakit hook-guard`、嵌入式 `adapters/{codex,agy}/` 与 `manakit attach / adapter install / adapter doctor` 全部落地并通过验证）。
+- **当前阶段**：`M0`–`M3.5` 已全部完成（零依赖 Rust `manakit` CLI、版本化规范包、双模 `00~99` Vault 引擎、防 Leader 自锁与严格 protojson 的 `manakit hook-guard`、AGY 原生插件包 / Codex `.codex/config.toml` 与四层双速知识同步模板全部落地并通过验证）。
 - **默认分支**：`main`（遵循 GitHub Flow；特性开发在独立分支 / `git worktree` 中进行并经交叉审查后合入）。
 - **开源/源码可用协议**：`MIT + NO CLAUDE License (MITNC-1.0)`（`Cargo.toml` 已声明 `license-file = "LICENSE"` 且无 `license = ...`，零外部 crate 依赖）。
 

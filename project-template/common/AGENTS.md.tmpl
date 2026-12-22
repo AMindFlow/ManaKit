@@ -77,6 +77,19 @@ More specific rules override general ones but never weaken higher-level safety, 
 - **Honest verification:** Claim complete delivery only when all applicable acceptance criteria are satisfied and required verification has passed. Never claim verification from code reading, expected results, planned commands, or uninspected screenshots. Report unfinished work, placeholders, unresolved failures, or unrun checks honestly.
 - **On-demand domain rules:** Load [engineering.md](docs/.agent/conventions/engineering.md) for code implementation and [frontend.md](docs/.agent/conventions/frontend.md) only when frontend, Web, or GUI user interfaces are in scope. Load [tests.md](docs/.agent/conventions/tests.md) for testing methodology and integrity, [validation.md](docs/.agent/conventions/validation.md) for risk tiers and independent verification, and [docs.md](docs/.agent/conventions/docs.md) for documentation updates.
 
+## Two-Speed Knowledge Sync
+
+Apply two distinct sync cadences so high-value facts never disappear into session compaction while avoiding unnecessary handoff churn during routine coding:
+
+- **Immediate Sync (persist in the exact turn where the fact, correction, or root cause appears):**
+  1. **Human preferences & corrections** -> file a proposal immediately in `<ACTIVE_VAULT>/00 - 📪 Inbox/proposals/<slug>.md` (targeting `10 - 🧠 Global/`) via `vault.propose` (`LOCAL_ONLY` projects are strictly blocked from writing to cloud global `proposals/`).
+  2. **Verified pitfalls & architectural trade-offs** -> file a proposal immediately in `<ACTIVE_VAULT>/20 - 🚀 Projects/<project_slug>/inbox/<slug>.md` (targeting `wiki/pitfalls.md` or `wiki/adr/`) via `vault.propose`.
+  3. **Spec changes** -> update authoritative specs immediately (`docs/specs/{spike,official}/<dim>.md` when `specs_authority = "repo"`, or project `inbox/` when `"vault"`).
+  4. **Convention / workflow changes** -> update `AGENTS.md` / `docs/workflow/` immediately (and propose cross-project personal norms to `00 - 📪 Inbox/proposals/`).
+- **Deferred Sync (update only when handing off to another agent, switching devices, ending a session, or switching milestones — skip during routine single-session edits):**
+  - Cross-session handoffs (`docs/.agent/handoff.md`, Vault `handoffs/CURRENT.md`) and slow-moving project summaries (`docs/project/current-state.md`, `docs/project/overview.md`).
+- **Four-Category Immediate Sync Receipt (`《四类即时知识同步回执》`):** Every workpack or PR delivery report MUST list what was persisted in this turn across all four immediate categories (Preferences, Pitfalls, Specs, Conventions) with exact paths, explicitly writing `none` for any category with no additions.
+
 ## Communication & Delivery
 
 - **Direct, grounded, zero fluff:** Lead with the conclusion and answer what was asked without strawmanning, false opposition, or defensive framing. State substantive errors, insufficient evidence, and material uncertainty directly. Omit emojis, filler, hype, sycophancy, tone-mirroring, and unsolicited next-step prompts. Use only the user's language or English.

@@ -1,5 +1,5 @@
 {
-  "hooks": {
+  "coco-workernel": {
     "PreToolUse": [
       {
         "matcher": "*",
@@ -24,24 +24,14 @@
     ],
     "SessionStart": [
       {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "{{MANAKIT_BIN}} hook-guard --host agy"
-          }
-        ]
+        "type": "command",
+        "command": "{{MANAKIT_BIN}} hook-guard --host agy"
       }
     ],
     "Stop": [
       {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "{{MANAKIT_BIN}} hook-guard --host agy"
-          }
-        ]
+        "type": "command",
+        "command": "{{MANAKIT_BIN}} hook-guard --host agy"
       }
     ]
   }

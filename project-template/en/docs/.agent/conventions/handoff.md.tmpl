@@ -19,6 +19,7 @@ Separate handoff paths by workflow mode so parallel worktrees do not collide on 
 
 ## Trigger & Commit Timing
 
+- **Deferred Sync Role (low friction)**: `docs/.agent/handoff.md` and Vault `handoffs/CURRENT.md` belong to **Deferred Sync** — skip updating them during routine single-session coding, and refresh only when handing off to another agent, switching devices, pushing/closing a batch, signing off, or switching milestones. Human preferences, pitfalls, specs, and convention changes still follow Immediate Sync in [docs.md](docs.md).
 - **Before every `git push` (primary trigger)**: after creating the batch of work commits and noting the latest work commit's short SHA, append a **standalone doc commit** (`docs: update handoff for <short-sha>`) updating only the active handoff file; do not mix handoff updates into code/test/spec commits, and do not update handoff for every local intermediate commit.
 - **Local idle / sign-off trigger (no remote or no push)**: rely on native auto-compact during continuous chat; when the user is stepping away or a milestone batch finishes with a gap before resuming, update the local handoff file and note at the end of the reply to start the next round in a fresh session from handoff to avoid stale-cache prefill waste.
 - Pure read-only analysis or discussion with no continuation need does not require a handoff update unless requested.

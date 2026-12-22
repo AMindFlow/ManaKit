@@ -37,6 +37,16 @@ If any item is unclear, update an existing canonical doc or defer creating a new
 - **Convention / Workflow**: reusable operational and process rules.
 - **Template**: reusable multi-instance starting points under `docs/templates/`.
 
+## Two-Speed Knowledge Sync (Immediate vs. Deferred)
+
+- **Immediate Sync (persist in the exact turn where the fact appears; never defer until session end):**
+  1. Human preferences & corrections -> file via `vault.propose` to `<ACTIVE_VAULT>/00 - 📪 Inbox/proposals/<slug>.md` (`LOCAL_ONLY` projects are strictly blocked from cloud global `proposals/`).
+  2. Verified pitfalls & architectural trade-offs -> file via `vault.propose` to `<ACTIVE_VAULT>/20 - 🚀 Projects/<project_slug>/inbox/<slug>.md` (targeting `wiki/pitfalls.md` or `wiki/adr/`).
+  3. Spec changes -> update authoritative specs immediately (`docs/specs/` for `specs_authority = "repo"`, or project `inbox/` for `"vault"`).
+  4. Convention / workflow changes -> update `AGENTS.md` / `docs/workflow/` immediately (and propose cross-project personal norms to global `proposals/`).
+- **Deferred Sync (update only when handing off, switching devices, ending a session, or switching milestones — skip during routine single-session coding):**
+  - [docs/.agent/handoff.md](../handoff.md), Vault `handoffs/CURRENT.md`, [docs/project/current-state.md](../../project/current-state.md), and [docs/project/overview.md](../../project/overview.md).
+
 ## Update Triggers
 
 Sync affected docs in the same change so they reflect current effective behavior and decisions without historical clutter. Update docs when changing:
@@ -75,6 +85,7 @@ Do not update project docs for typo fixes (unless fixing the doc itself), behavi
 
 When this convention applies, include in the final report:
 
+- **Four-Category Immediate Sync Receipt (`《四类即时知识同步回执》`)**: exact paths persisted in this turn for (1) Preferences, (2) Pitfalls, (3) Specs, and (4) Conventions — explicitly mark `none` for categories with no additions
 - Added or updated docs list
 - Chosen canonical homes
 - Added or fixed routing links and references

@@ -287,8 +287,29 @@ enum Host {
     Agy,
     Codex,
 }
-fn output(host: Host, pre_tool: bool, result: Result<Option<Json>>) -> String {
-    if !pre_tool && host == Host::Codex {
+fn output(host: Host, event_name: &str, result: Result<Option<Json>>) -> String {
+    if host == Host::Agy {
+        match (event_name, &result) {
+            ("PostToolUse", Ok(_)) | ("SessionStart", Ok(_)) => return "{}".into(),
+            ("PostToolUse", Err(reason)) => {
+                return format!(
+                    "{{\"overwriteResult\":{}}}",
+                    quote(&format!("[BLOCKED] {reason}"))
+                )
+            }
+            ("SessionStart", Err(reason)) => {
+                return format!(
+                    "{{\"injectSteps\":[{{\"errorMessage\":{{\"userMessage\":{}}}}}]}}",
+                    quote(reason)
+                )
+            }
+            ("Stop", Err(reason)) => {
+                return format!("{{\"decision\":\"continue\",\"reason\":{}}}", quote(reason))
+            }
+            _ => {}
+        }
+    }
+    if matches!(event_name, "SubagentStart" | "SubagentStop") && host == Host::Codex {
         return match result {
             Ok(_) => "{\"continue\":true}".into(),
             Err(reason) => format!("{{\"decision\":\"block\",\"reason\":{}}}", quote(reason)),
@@ -325,14 +346,11 @@ pub fn run(args: &[String], out: &mut impl Write) -> i32 {
     } else {
         Host::Agy
     };
-    let mut pre_tool = true;
+    let mut event_name = "PreToolUse".to_string();
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let event = read_json(io::stdin().lock())?;
-        pre_tool = event
-            .get("hook_event_name")
-            .or_else(|| event.get("hookEventName"))
-            .and_then(|v| v.string().ok())
-            .is_none_or(|name| name == "PreToolUse");
+        event_name = response_event_name(host, &event).to_string();
+        let (native, session_id) = event_identity(host, &event)?;
         let mut state_path = None;
         let mut has_host = false;
         let mut i = 0;
@@ -350,15 +368,41 @@ pub fn run(args: &[String], out: &mut impl Write) -> i32 {
         if !has_host {
             return Err(INVALID);
         }
-        let path = state_path
-            .or_else(|| env::var_os("WORKERNEL_HOOK_STATE_FILE").map(PathBuf::from))
-            .ok_or(STATE)?;
-        let state = read_json(fs::File::open(path).map_err(|_| STATE)?).map_err(|_| STATE)?;
-        evaluate(host, &event, &state)
+        let explicit =
+            state_path.or_else(|| env::var_os("WORKERNEL_HOOK_STATE_FILE").map(PathBuf::from));
+        let is_explicit = explicit.is_some();
+        let path = match explicit {
+            Some(path) => path,
+            None => coco_home()?.join("workernel/hook-state.json"),
+        };
+        let state = match fs::File::open(&path) {
+            Ok(file) => Some(read_json(file).map_err(|_| STATE)?),
+            Err(e) if !is_explicit && e.kind() == io::ErrorKind::NotFound => {
+                // A dangling default symlink is a broken state file, not an idle wave.
+                match fs::symlink_metadata(&path) {
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+                    _ => return Err(STATE),
+                }
+            }
+            Err(_) => return Err(STATE),
+        };
+        evaluate(&event, state.as_ref(), native, session_id, &event_name)
     }))
     .unwrap_or(Err("INTERNAL_ERROR: hook evaluation failed"));
-    let _ = writeln!(out, "{}", output(host, pre_tool, result));
+    let _ = writeln!(out, "{}", output(host, &event_name, result));
     0
+}
+fn response_event_name(host: Host, event: &Json) -> &str {
+    let snake = event.get("hook_event_name").and_then(|v| v.string().ok());
+    let camel = event.get("hookEventName").and_then(|v| v.string().ok());
+    if host == Host::Agy {
+        if snake.is_some() && camel.is_some() && snake != camel {
+            return "PreToolUse";
+        }
+        camel.or(snake).unwrap_or("PreToolUse")
+    } else {
+        snake.or(camel).unwrap_or("PreToolUse")
+    }
 }
 fn fork(value: &Json) -> bool {
     match value {
@@ -388,7 +432,7 @@ fn flag(state: &Json, name: &str) -> Result<bool> {
         _ => Err(STATE),
     }
 }
-fn evaluate(host: Host, event: &Json, state: &Json) -> Result<Option<Json>> {
+fn event_identity(host: Host, event: &Json) -> Result<(bool, &str)> {
     event.object()?;
     if let (Some(a), Some(b)) = (event.get("hook_event_name"), event.get("hookEventName")) {
         if a.string()? != b.string()? {
@@ -405,20 +449,105 @@ fn evaluate(host: Host, event: &Json, state: &Json) -> Result<Option<Json>> {
     {
         return Err(INVALID);
     }
+    let name = event
+        .get("hook_event_name")
+        .or_else(|| event.get("hookEventName"))
+        .ok_or(INVALID)?
+        .string()?;
+    if !matches!(
+        (host, name),
+        (_, "PreToolUse")
+            | (Host::Codex, "SubagentStart" | "SubagentStop")
+            | (Host::Agy, "PostToolUse" | "SessionStart" | "Stop")
+    ) {
+        return Err(INVALID);
+    }
+    // Foreign payloads with explicit worker markers cannot establish a host binding.
+    if host == Host::Codex && event.get("session_id").is_none() && subagent(event, name) {
+        return Err("UNBOUND_SESSION: session has no binding");
+    }
     let session_id = event.text(if native {
         "conversationId"
     } else {
         "session_id"
     })?;
-    let sessions = state
-        .get("sessions")
-        .ok_or(STATE)?
-        .object()
-        .map_err(|_| STATE)?;
-    let session = sessions
-        .get(session_id)
-        .ok_or("UNBOUND_SESSION: session has no binding")?;
-    session.object().map_err(|_| STATE)?;
+    Ok((native, session_id))
+}
+fn coco_home() -> Result<PathBuf> {
+    match env::var_os("COCO_HOME").filter(|v| !v.is_empty()) {
+        Some(path) => Ok(PathBuf::from(path)),
+        None => Ok(PathBuf::from(env::var_os("HOME").ok_or(STATE)?).join(".agents/.coco")),
+    }
+}
+fn subagent(event: &Json, name: &str) -> bool {
+    matches!(name, "SubagentStart" | "SubagentStop")
+        || [
+            "parent_session_id",
+            "parentConversationId",
+            "agent_id",
+            "subagent_id",
+            "agentId",
+            "subagentId",
+            "parentSessionId",
+        ]
+        .iter()
+        .any(|key| matches!(event.get(key), Some(Json::String(s)) if !s.is_empty()))
+        || ["is_subagent", "subagent", "isSubagent"]
+            .iter()
+            .any(|key| matches!(event.get(key), Some(Json::Bool(true))))
+        || env::var_os("WORKERNEL_ATTEMPT_ID").is_some_and(|v| !v.is_empty())
+        || env::var("WORKERNEL_SUBAGENT")
+            .is_ok_and(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+}
+fn evaluate(
+    event: &Json,
+    state: Option<&Json>,
+    native: bool,
+    session_id: &str,
+    event_name: &str,
+) -> Result<Option<Json>> {
+    let marked = subagent(event, event_name);
+    let unbound = "UNBOUND_SESSION: session has no binding";
+    let session = if let Some(state) = state {
+        state.object().map_err(|_| STATE)?;
+        let sessions = state
+            .get("sessions")
+            .map(Json::object)
+            .transpose()
+            .map_err(|_| STATE)?;
+        let mut listed = false;
+        if let Some(leaders) = state.get("leader_sessions") {
+            for leader in leaders.array().map_err(|_| STATE)? {
+                listed |= leader.string().map_err(|_| STATE)? == session_id;
+            }
+        }
+        match sessions.and_then(|sessions| sessions.get(session_id)) {
+            Some(session) => {
+                session.object().map_err(|_| STATE)?;
+                if matches!(session.get("role"), Some(Json::String(role)) if role == "leader") {
+                    if marked {
+                        return Err(unbound);
+                    }
+                    return leader(event, native, event_name);
+                }
+                session
+            }
+            None => {
+                if marked
+                    || !(listed
+                        || matches!(state.get("default_session_role"), Some(Json::String(role)) if role == "leader"))
+                {
+                    return Err(unbound);
+                }
+                return leader(event, native, event_name);
+            }
+        }
+    } else {
+        if marked {
+            return Err(unbound);
+        }
+        return leader(event, native, event_name);
+    };
     let track = session.text("track").map_err(|_| STATE)?;
     let attempt = session.text("attempt_id").map_err(|_| STATE)?;
     let box_dir = session.text("box_dir").map_err(|_| STATE)?;
@@ -451,16 +580,8 @@ fn evaluate(host: Host, event: &Json, state: &Json) -> Result<Option<Json>> {
     ) {
         return Err(STATE);
     }
-    let event_name = event
-        .get("hook_event_name")
-        .or_else(|| event.get("hookEventName"))
-        .ok_or(INVALID)?
-        .string()?;
-    match (host, event_name) {
-        (Host::Codex, "SubagentStart" | "SubagentStop")
-        | (Host::Agy, "SessionStart" | "PostToolUse" | "Stop") => return Ok(None),
-        (_, "PreToolUse") => {}
-        _ => return Err(INVALID),
+    if event_name != "PreToolUse" {
+        return Ok(None);
     }
     let (name, input) = if native {
         let call = event.get("toolCall").ok_or(INVALID)?;
@@ -491,19 +612,417 @@ fn evaluate(host: Host, event: &Json, state: &Json) -> Result<Option<Json>> {
     }
 }
 
+fn leader(event: &Json, native: bool, event_name: &str) -> Result<Option<Json>> {
+    if fork(event) {
+        return Err("FORK_NOT_ALLOWED: context inheritance is forbidden");
+    }
+    if event_name != "PreToolUse" {
+        return Ok(None);
+    }
+    let (name, input) = if native {
+        let call = event.get("toolCall").ok_or(INVALID)?;
+        (call.text("name")?, call.get("args").ok_or(INVALID)?)
+    } else {
+        (
+            event.text("tool_name")?,
+            event.get("tool_input").ok_or(INVALID)?,
+        )
+    };
+    let file = matches!(
+        name,
+        "read_file"
+            | "write_file"
+            | "edit_file"
+            | "apply_patch"
+            | "list_dir"
+            | "list_directory"
+            | "glob"
+            | "grep"
+    );
+    let shell = matches!(name, "run_command" | "bash" | "shell" | "exec_command");
+    if !file && !shell {
+        return Ok(None);
+    }
+    let cwd = match event.get("cwd") {
+        Some(v) => PathBuf::from(v.string()?),
+        None => env::current_dir().map_err(|_| INVALID)?,
+    };
+    if !cwd.is_absolute() {
+        return Err(INVALID);
+    }
+    if shell {
+        leader_shell(input, &cwd)?;
+        return Ok(None);
+    }
+    let write = matches!(name, "write_file" | "edit_file" | "apply_patch");
+    let scan = matches!(name, "list_dir" | "list_directory" | "glob" | "grep");
+    let home = PathBuf::from(env::var_os("HOME").ok_or(INVALID)?);
+    let mut protected = Vec::new();
+    for path in [
+        home.join(".agents/.coco"),
+        coco_home()?,
+        home.join(".ssh"),
+        home.join(".config/gh"),
+        home.join(".codex/sessions"),
+        home.join(".gemini/antigravity-cli/brain"),
+        home.join(".gemini/antigravity/brain"),
+    ] {
+        protected.push(normalize(&path));
+        protected.push(resolve(&path, 0)?);
+    }
+    let mut targets = Vec::new();
+    for key in [
+        "path",
+        "Path",
+        "file_path",
+        "AbsolutePath",
+        "DirectoryPath",
+        "SearchPath",
+        "TargetFile",
+        "filePath",
+        "dir",
+        "directory",
+    ] {
+        if let Some(v) = input.get(key) {
+            targets.push(absolute(v.string()?, &cwd)?);
+        }
+    }
+    if let Some(paths) = input.get("paths") {
+        for path in paths.array()? {
+            targets.push(absolute(path.string()?, &cwd)?);
+        }
+    }
+    if name == "glob" {
+        if let Some(pattern) = input.get("pattern") {
+            targets.push(absolute(
+                pattern.string()?,
+                targets.first().unwrap_or(&cwd),
+            )?);
+        }
+    }
+    if name == "apply_patch" {
+        let mut patches = Vec::new();
+        if let Json::String(text) = input {
+            patches.push(text.as_str());
+        }
+        for key in ["patch", "input", "text"] {
+            if let Some(v) = input.get(key) {
+                patches.push(v.string()?);
+            }
+        }
+        let explicit_target = !targets.is_empty();
+        for patch in patches {
+            let before = targets.len();
+            let custom = patch.lines().any(|line| line.starts_with("*** "));
+            let mut hunk = (0usize, 0usize);
+            for line in patch.lines() {
+                if !custom && line.starts_with("@@ ") {
+                    let mut ranges = line.split_whitespace().skip(1);
+                    let count = |range: Option<&str>, prefix: char| -> Result<usize> {
+                        let range = range.and_then(|s| s.strip_prefix(prefix)).ok_or(INVALID)?;
+                        range
+                            .split_once(',')
+                            .map_or(Ok(1), |(_, count)| count.parse().map_err(|_| INVALID))
+                    };
+                    hunk = (count(ranges.next(), '-')?, count(ranges.next(), '+')?);
+                    continue;
+                }
+                if !custom && hunk != (0, 0) {
+                    match line.as_bytes().first() {
+                        Some(b' ') if hunk.0 > 0 && hunk.1 > 0 => {
+                            hunk.0 -= 1;
+                            hunk.1 -= 1;
+                        }
+                        Some(b'-') if hunk.0 > 0 => hunk.0 -= 1,
+                        Some(b'+') if hunk.1 > 0 => hunk.1 -= 1,
+                        Some(b'\\') => {}
+                        _ => return Err(INVALID),
+                    }
+                    continue;
+                }
+                for prefix in [
+                    "*** Update File: ",
+                    "*** Add File: ",
+                    "*** Delete File: ",
+                    "*** Move to: ",
+                    "--- ",
+                    "+++ ",
+                ] {
+                    if custom && matches!(prefix, "--- " | "+++ ") {
+                        continue;
+                    }
+                    if let Some(path) = line.strip_prefix(prefix) {
+                        let path = path.split('\t').next().ok_or(INVALID)?.trim();
+                        if path == "/dev/null" {
+                            continue;
+                        }
+                        let path = match prefix {
+                            "--- " => path.strip_prefix("a/").unwrap_or(path),
+                            "+++ " => path.strip_prefix("b/").unwrap_or(path),
+                            _ => path,
+                        };
+                        targets.push(absolute(path, &cwd)?);
+                    }
+                }
+            }
+            if !patch.trim().is_empty() && targets.len() == before && !explicit_target {
+                return Err(INVALID);
+            }
+        }
+    }
+    if targets.is_empty() {
+        if matches!(name, "list_dir" | "list_directory" | "glob" | "grep") {
+            targets.push(cwd);
+        } else {
+            return Err(INVALID);
+        }
+    }
+    for target in targets {
+        for path in [&target, &normalize(&target), &resolve(&target, 0)?] {
+            let folded = lower(path)?;
+            let components: Vec<_> = folded.split(['/', '\\']).collect();
+            if components.iter().any(|part| {
+                (part.starts_with("transcript") && part.ends_with(".jsonl"))
+                    || (write && matches!(*part, "_workernel" | ".git"))
+            }) || protected.iter().any(|root| {
+                lower(root).is_ok_and(|root| {
+                    Path::new(&folded).starts_with(&root)
+                        || (scan && Path::new(&root).starts_with(&folded))
+                })
+            }) || [
+                normalize(&home.join(".gemini")),
+                resolve(&home.join(".gemini"), 0)?,
+            ]
+            .iter()
+            .any(|base| {
+                lower(base).is_ok_and(|base| {
+                    Path::new(&folded).strip_prefix(&base).is_ok_and(|tail| {
+                        scan || tail.components().any(|part| part.as_os_str() == "brain")
+                    })
+                })
+            }) {
+                return Err(SENSITIVE);
+            }
+        }
+    }
+    Ok(None)
+}
+// Preserve quoted script arguments and ${...}; operators only delimit unquoted text.
+fn shell_tokens(command: &str) -> Result<Vec<String>> {
+    let mut tokens = Vec::new();
+    let mut word = String::new();
+    let mut quote = None;
+    let mut chars = command.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\\' && quote != Some('\'') {
+            word.push(chars.next().ok_or(INVALID)?);
+        } else if quote == Some(c) {
+            quote = None;
+        } else if quote.is_some() {
+            word.push(c);
+        } else if matches!(c, '\'' | '"') {
+            quote = Some(c);
+        } else if c == '>' && word.ends_with('-') {
+            word.push(c);
+        } else if matches!(c, ';' | '|' | '&' | '\n' | '>') {
+            if !word.is_empty() {
+                tokens.push(std::mem::take(&mut word));
+            }
+            let mut op = c.to_string();
+            if chars.peek() == Some(&c) && matches!(c, '|' | '&' | '>') {
+                op.push(chars.next().unwrap());
+            }
+            if c == '>' && chars.peek() == Some(&'&') {
+                op.push(chars.next().unwrap());
+            }
+            tokens.push(op);
+        } else if c.is_whitespace() {
+            if !word.is_empty() {
+                tokens.push(std::mem::take(&mut word));
+            }
+        } else {
+            word.push(c);
+        }
+    }
+    if quote.is_some() {
+        return Err(INVALID);
+    }
+    if !word.is_empty() {
+        tokens.push(word);
+    }
+    Ok(tokens)
+}
+fn leader_shell(input: &Json, event_cwd: &Path) -> Result<()> {
+    input.object()?;
+    let mut cwd = event_cwd.to_path_buf();
+    for key in ["workdir", "cwd", "Cwd", "WorkingDirectory"] {
+        if let Some(Json::String(value)) = input.get(key) {
+            cwd = absolute(value, event_cwd)?;
+            break;
+        }
+    }
+    let home = PathBuf::from(env::var_os("HOME").ok_or(INVALID)?);
+    let mut protected = Vec::new();
+    for base in [coco_home()?, home.join(".agents/.coco")] {
+        for path in [
+            base.clone(),
+            base.join("workernel"),
+            base.join("credentials"),
+        ] {
+            protected.push(normalize(&path));
+            protected.push(resolve(&path, 0)?);
+        }
+    }
+    let check = |raw: &str, cwd: &Path| -> Result<()> {
+        let path = absolute(raw, cwd)?;
+        for candidate in [&path, &normalize(&path), &resolve(&path, 0)?] {
+            let folded = lower(candidate)?;
+            if folded.split(['/', '\\']).any(|part| part == "_workernel")
+                || protected
+                    .iter()
+                    .any(|root| lower(root).is_ok_and(|root| Path::new(&folded).starts_with(root)))
+            {
+                return Err(SENSITIVE);
+            }
+        }
+        Ok(())
+    };
+    for key in ["CommandLine", "command", "cmd", "argv"] {
+        let Some(value) = input.get(key) else {
+            continue;
+        };
+        let tokens = match value {
+            Json::String(command) => shell_tokens(command)?,
+            Json::Array(args) => args
+                .iter()
+                .map(|arg| Ok(arg.string()?.to_string()))
+                .collect::<Result<Vec<_>>>()?,
+            _ => return Err(INVALID),
+        };
+        let mut segment_cwd = cwd.clone();
+        for segment in
+            tokens.split(|token| matches!(token.as_str(), "&&" | "||" | ";" | "|" | "\n" | "&"))
+        {
+            let mut args = Vec::new();
+            let mut i = 0;
+            while i < segment.len() {
+                if matches!(segment[i].as_str(), ">" | ">>" | ">&") {
+                    let target = segment.get(i + 1).ok_or(INVALID)?;
+                    if (segment[i] != ">&" || !target.chars().all(|c| c.is_ascii_digit()))
+                        && target != "/dev/null"
+                    {
+                        check(target, &segment_cwd)?;
+                    }
+                    i += 2;
+                } else {
+                    args.push(segment[i].as_str());
+                    i += 1;
+                }
+            }
+            let Some(binary) = args.first() else { continue };
+            let binary = Path::new(binary)
+                .file_name()
+                .and_then(|s| s.to_str())
+                .ok_or(INVALID)?;
+            if binary == "cd" {
+                segment_cwd = absolute(args.get(1).copied().unwrap_or("~"), &segment_cwd)?;
+                continue;
+            }
+            let write = matches!(
+                binary,
+                "tee"
+                    | "rm"
+                    | "mv"
+                    | "cp"
+                    | "chmod"
+                    | "chown"
+                    | "truncate"
+                    | "touch"
+                    | "mkdir"
+                    | "dd"
+                    | "install"
+            ) || (binary == "sed" && args.iter().any(|arg| arg.starts_with("-i")));
+            if write {
+                for arg in args
+                    .iter()
+                    .skip(1)
+                    .filter(|arg| !arg.starts_with('-') && !arg.is_empty())
+                {
+                    check(arg.strip_prefix("of=").unwrap_or(arg), &segment_cwd)?;
+                }
+            }
+            if matches!(
+                binary,
+                "python" | "python3" | "node" | "ruby" | "perl" | "sh" | "bash" | "zsh"
+            ) {
+                for pair in args.windows(2) {
+                    if !matches!(pair[0], "-c" | "-e" | "-p") {
+                        continue;
+                    }
+                    if matches!(binary, "sh" | "bash" | "zsh") {
+                        leader_shell(
+                            &Json::Object(BTreeMap::from([(
+                                "cmd".into(),
+                                Json::String(pair[1].into()),
+                            )])),
+                            &segment_cwd,
+                        )?;
+                        continue;
+                    }
+                    let script = pair[1];
+                    let operands: Vec<_> = script
+                        .split(|c: char| c.is_whitespace() || "\"';|&><()=,".contains(c))
+                        .filter(|s| !s.is_empty())
+                        .collect();
+                    let writes = [
+                        ".write",
+                        ".unlink",
+                        ".remove",
+                        ".rename",
+                        ".chmod",
+                        "writeFile",
+                        "O_WRONLY",
+                        "O_RDWR",
+                    ]
+                    .iter()
+                    .any(|marker| script.contains(marker))
+                        || (script.contains("open")
+                            && operands.iter().any(|s| {
+                                s.chars().all(|c| "rwaxbt+".contains(c))
+                                    && s.contains(['w', 'a', 'x', '+'])
+                            }));
+                    if writes {
+                        for operand in operands {
+                            check(operand, &segment_cwd)?;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn absolute(raw: &str, cwd: &Path) -> Result<PathBuf> {
     if raw.trim().is_empty() || raw.contains('\0') {
         return Err(INVALID);
     }
-    let expanded = if raw == "~" || raw.starts_with("~/") {
-        PathBuf::from(env::var_os("HOME").ok_or(INVALID)?)
-            .join(raw.strip_prefix("~/").unwrap_or(""))
-    } else if raw == "$COCO_HOME" || raw.starts_with("$COCO_HOME/") {
-        PathBuf::from(env::var_os("COCO_HOME").ok_or(INVALID)?)
-            .join(raw.strip_prefix("$COCO_HOME/").unwrap_or(""))
-    } else {
-        PathBuf::from(raw)
-    };
+    let mut expanded = PathBuf::from(raw);
+    for prefix in ["~", "$HOME", "${HOME}", "$COCO_HOME", "${COCO_HOME}"] {
+        if raw == prefix
+            || raw
+                .strip_prefix(prefix)
+                .is_some_and(|tail| tail.starts_with('/'))
+        {
+            let base = if prefix.contains("COCO_HOME") {
+                coco_home()?
+            } else {
+                PathBuf::from(env::var_os("HOME").ok_or(INVALID)?)
+            };
+            expanded = base.join(raw[prefix.len()..].trim_start_matches('/'));
+            break;
+        }
+    }
     let path = if expanded.is_absolute() {
         expanded
     } else {
@@ -841,4 +1360,311 @@ fn rewrite(input: &Json, box_dir: &str, attempt: &str) -> Result<Json> {
     let rewritten = Json::Object(fields);
     check_provider_policy(&rewritten.encode())?;
     Ok(rewritten)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::Command;
+
+    fn object(fields: &[(&str, &str)]) -> Json {
+        Json::Object(
+            fields
+                .iter()
+                .map(|(k, v)| (k.to_string(), Json::String(v.to_string())))
+                .collect(),
+        )
+    }
+    fn call(tool: &str, input: Json, cwd: &Path) -> Result<Option<Json>> {
+        let mut event = object(&[("tool_name", tool), ("cwd", cwd.to_str().unwrap())])
+            .object()
+            .unwrap()
+            .clone();
+        event.insert("tool_input".into(), input);
+        leader(&Json::Object(event), false, "PreToolUse")
+    }
+
+    // A fresh process isolates HOME and worker markers from parallel tests and the user's host.
+    #[test]
+    fn leader_review_regressions() {
+        if env::var_os("MANAKIT_REVIEW_TEST_CHILD").is_none() {
+            let root = env::temp_dir().join(format!("manakit-hook-review-{}", std::process::id()));
+            fs::create_dir_all(&root).unwrap();
+            for coco in [None, Some(""), Some("custom-coco")] {
+                let mut cmd = Command::new(env::current_exe().unwrap());
+                cmd.args([
+                    "--exact",
+                    "hook_guard::tests::leader_review_regressions",
+                    "--nocapture",
+                ])
+                .env("MANAKIT_REVIEW_TEST_CHILD", "1")
+                .env("HOME", &root)
+                .env_remove("WORKERNEL_SUBAGENT")
+                .env_remove("WORKERNEL_ATTEMPT_ID")
+                .env_remove("COCO_HOME");
+                if let Some(value) = coco {
+                    cmd.env(
+                        "COCO_HOME",
+                        if value.is_empty() {
+                            String::new()
+                        } else {
+                            root.join(value).to_str().unwrap().to_string()
+                        },
+                    );
+                }
+                let result = cmd.output().unwrap();
+                assert!(
+                    result.status.success(),
+                    "fixture {}: {}{}",
+                    root.display(),
+                    String::from_utf8_lossy(&result.stdout),
+                    String::from_utf8_lossy(&result.stderr)
+                );
+            }
+            fs::remove_dir_all(root).unwrap();
+            return;
+        }
+        let home = PathBuf::from(env::var_os("HOME").unwrap());
+        let cwd = home.join("repo");
+        fs::create_dir_all(&cwd).unwrap();
+        fs::create_dir_all(home.join(".gemini/project")).unwrap();
+        for prefix in ["~", "$HOME", "${HOME}"] {
+            assert_eq!(absolute(prefix, &cwd).unwrap(), home);
+            assert_eq!(
+                absolute(&format!("{prefix}/a"), &cwd).unwrap(),
+                home.join("a")
+            );
+        }
+        let coco = env::var_os("COCO_HOME")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".agents/.coco"));
+        for prefix in ["$COCO_HOME", "${COCO_HOME}"] {
+            assert_eq!(absolute(prefix, &cwd).unwrap(), coco);
+            assert_eq!(
+                absolute(&format!("{prefix}/workernel"), &cwd).unwrap(),
+                coco.join("workernel")
+            );
+        }
+        for path in [
+            ".gitignore",
+            ".github/workflows/ci.yml",
+            "AGENTS.md",
+            "README.md",
+        ] {
+            let patch = format!("*** Begin Patch\n*** Update File: {path}\n@@\n+mentions _workernel transcript .git $COCO_HOME\n*** End Patch");
+            assert!(
+                call("apply_patch", object(&[("patch", &patch)]), &cwd).is_ok(),
+                "{path}"
+            );
+        }
+        for header in [
+            "*** Update File: ",
+            "*** Add File: ",
+            "*** Delete File: ",
+            "*** Move to: ",
+            "--- a/",
+            "+++ b/",
+        ] {
+            for path in [
+                "_workernel/state",
+                "_WORKERNEL/state",
+                ".git/config",
+                "../.agents/.coco/state",
+                "../.gemini/antigravity-ide/brain/log",
+            ] {
+                let patch = format!("{header}{path}\n");
+                assert_eq!(
+                    call("apply_patch", object(&[("patch", &patch)]), &cwd).unwrap_err(),
+                    SENSITIVE,
+                    "{patch}"
+                );
+            }
+        }
+        for patch in [
+            "*** Begin Patch\n*** Update File: README.md\n@@\n--- _workernel/payload\n+++ _workernel/payload\n*** End Patch",
+            "--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n--- _workernel/payload\n+++ _workernel/payload",
+            "--- /dev/null\n+++ b/README.md\n@@ -0,0 +1 @@\n+_workernel",
+            "--- a/README.md\n+++ /dev/null",
+        ] {
+            assert!(call("apply_patch", Json::String(patch.into()), &cwd).is_ok());
+        }
+        assert_eq!(
+            call(
+                "apply_patch",
+                object(&[("patch", "unrecognized patch")]),
+                &cwd
+            )
+            .unwrap_err(),
+            INVALID
+        );
+        assert!(call(
+            "apply_patch",
+            object(&[("patch", "unrecognized patch"), ("path", "README.md")]),
+            &cwd
+        )
+        .is_ok());
+        for tool in ["list_dir", "list_directory", "glob", "grep"] {
+            for path in ["~", "~/.config", "~/.agents", "~/.codex", "~/.gemini"] {
+                assert_eq!(
+                    call(tool, object(&[("path", path)]), &cwd).unwrap_err(),
+                    SENSITIVE,
+                    "{tool} {path}"
+                );
+            }
+        }
+        for path in [
+            "~/.gemini/antigravity-ide/brain/log",
+            "~/.gemini/antigravity/brain/log",
+            "~/.gemini/antigravity-cli/brain/log",
+            "~/.gemini/nested/host/brain/log",
+        ] {
+            assert_eq!(
+                call("read_file", object(&[("path", path)]), &cwd).unwrap_err(),
+                SENSITIVE,
+                "{path}"
+            );
+        }
+        for command in [
+            "rm -rf ~/.agents/.coco",
+            "rm -rf $COCO_HOME",
+            "rm -rf ${COCO_HOME}",
+            "touch ${COCO_HOME}/workernel/state",
+            "touch ${HOME}/.agents/.coco/state",
+            "touch $HOME/.agents/.coco/state",
+            "touch _WORKERNEL/state",
+            "echo x > _workernel/state",
+            "echo x >> _workernel/state",
+            "cd $COCO_HOME/workernel && echo x > hook-state.json",
+            "cd _workernel; touch state",
+            "echo ok || rm _workernel/state",
+            "echo ok | tee _workernel/state",
+            "echo ok\nrm _workernel/state",
+            "cp source _workernel/state",
+            "mv source _workernel/state",
+            "chmod 600 _workernel/state",
+            "chown user _workernel/state",
+            "truncate -s 0 _workernel/state",
+            "mkdir _workernel/new",
+            "dd if=/dev/zero of=_workernel/state",
+            "sed -i s/a/b/ _workernel/state",
+            "install source _workernel/state",
+            "python3 -c 'open(\"_workernel/state\", \"w\").write(\"x\")'",
+            "node -e 'require(\"fs\").writeFileSync(\"_workernel/state\", \"x\")'",
+            "sh -c 'echo x > _workernel/state'",
+        ] {
+            assert_eq!(
+                call("exec_command", object(&[("cmd", command)]), &cwd).unwrap_err(),
+                SENSITIVE,
+                "{command}"
+            );
+        }
+        for mode in ["w", "wb", "w+b", "wb+", "wt", "a", "ab+", "x", "r+"] {
+            let command = format!("python3 -c 'open(\"_workernel/state\", \"{mode}\")'");
+            assert_eq!(
+                call("exec_command", object(&[("cmd", &command)]), &cwd).unwrap_err(),
+                SENSITIVE,
+                "{command}"
+            );
+        }
+        for key in ["workdir", "cwd", "Cwd", "WorkingDirectory"] {
+            for directory in [
+                "$COCO_HOME/workernel",
+                "${COCO_HOME}/workernel",
+                "$HOME/.agents/.coco",
+                "_WORKERNEL",
+            ] {
+                assert_eq!(
+                    call(
+                        "exec_command",
+                        object(&[("cmd", "echo x > hook-state.json"), (key, directory)]),
+                        &cwd
+                    )
+                    .unwrap_err(),
+                    SENSITIVE,
+                    "{key} {directory}"
+                );
+            }
+        }
+        let uppercase = coco.to_str().unwrap().to_uppercase();
+        assert_eq!(
+            call(
+                "exec_command",
+                object(&[("cmd", &format!("rm -rf {uppercase}"))]),
+                &cwd
+            )
+            .unwrap_err(),
+            SENSITIVE
+        );
+        for command in [
+            "workernel status --state ~/.agents/.coco/workernel/hook-state.json 2>&1",
+            "workernel status 1>&2", "workernel status >&2", "manakit adapter install --target .",
+            "manakit hook-guard --state-file ~/.agents/.coco/workernel/hook-state.json > /tmp/out.json",
+            "cat _workernel/status.json 2>/dev/null", "cat _workernel/status.json >/dev/null",
+            "echo '->' _workernel", "echo -> _workernel", "cat _workernel/state; echo ok > /tmp/out",
+        ] {
+            assert!(call("exec_command", object(&[("cmd", command)]), &cwd).is_ok(), "{command}");
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let link = cwd.join("alias");
+            if fs::symlink_metadata(&link).is_err() {
+                symlink(home.join(".agents/.coco"), &link).unwrap();
+            }
+            for (tool, input) in [
+                (
+                    "apply_patch",
+                    object(&[("patch", "*** Add File: alias/state")]),
+                ),
+                ("exec_command", object(&[("cmd", "touch alias/state")])),
+                (
+                    "exec_command",
+                    object(&[("cmd", "echo x > state"), ("workdir", "alias")]),
+                ),
+            ] {
+                assert_eq!(call(tool, input, &cwd).unwrap_err(), SENSITIVE);
+            }
+        }
+        for key in ["agentId", "subagentId", "parentSessionId"] {
+            let event = object(&[(key, "worker")]);
+            assert!(subagent(&event, "PreToolUse"));
+            assert_eq!(
+                evaluate(&event, None, true, "worker", "PreToolUse").unwrap_err(),
+                "UNBOUND_SESSION: session has no binding"
+            );
+        }
+        assert!(subagent(
+            &Json::Object(BTreeMap::from([("isSubagent".into(), Json::Bool(true))])),
+            "PreToolUse"
+        ));
+        for (snake, camel) in [
+            ("PostToolUse", "PreToolUse"),
+            ("PreToolUse", "PostToolUse"),
+            ("Stop", "SessionStart"),
+        ] {
+            let event = object(&[
+                ("hook_event_name", snake),
+                ("hookEventName", camel),
+                ("conversationId", "leader"),
+            ]);
+            let error = event_identity(Host::Agy, &event).unwrap_err();
+            assert_eq!(error, INVALID);
+            let result = output(
+                Host::Agy,
+                response_event_name(Host::Agy, &event),
+                Err(error),
+            );
+            assert_eq!(
+                parse(result.as_bytes()).unwrap().text("decision").unwrap(),
+                "deny"
+            );
+        }
+        for suffix in [".gemini", ".gemini/project"] {
+            let args =
+                ["doctor", "--target", home.join(suffix).to_str().unwrap()].map(String::from);
+            let error = crate::adapter::run(&args, &mut Vec::new()).unwrap_err();
+            assert!(error.contains("global host configuration"), "{error}");
+        }
+    }
 }
