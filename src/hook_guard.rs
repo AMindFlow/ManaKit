@@ -783,7 +783,7 @@ fn leader(event: &Json, native: bool, event_name: &str) -> Result<Option<Json>> 
             let components: Vec<_> = folded.split(['/', '\\']).collect();
             if components.iter().any(|part| {
                 (part.starts_with("transcript") && part.ends_with(".jsonl"))
-                    || (write && matches!(*part, "_workernel" | ".git"))
+                    || (write && matches!(*part, "_workernel" | ".git" | ".coco-context"))
             }) || protected.iter().any(|root| {
                 lower(root).is_ok_and(|root| {
                     Path::new(&folded).starts_with(&root)
@@ -877,7 +877,9 @@ fn leader_shell(input: &Json, event_cwd: &Path) -> Result<()> {
         let path = absolute(raw, cwd)?;
         for candidate in [&path, &normalize(&path), &resolve(&path, 0)?] {
             let folded = lower(candidate)?;
-            if folded.split(['/', '\\']).any(|part| part == "_workernel")
+            if folded
+                .split(['/', '\\'])
+                .any(|part| matches!(part, "_workernel" | ".coco-context"))
                 || protected
                     .iter()
                     .any(|root| lower(root).is_ok_and(|root| Path::new(&folded).starts_with(root)))
@@ -932,6 +934,9 @@ fn leader_shell(input: &Json, event_cwd: &Path) -> Result<()> {
                 binary,
                 "tee"
                     | "rm"
+                    | "rmdir"
+                    | "unlink"
+                    | "ln"
                     | "mv"
                     | "cp"
                     | "chmod"

@@ -10,7 +10,21 @@ Leader 经 WorKernel MCP 调度 Track-A 测试与判据、Track-B 业务、Track
 全部三轨默认使用 `workernel_managed`；Track-A 始终强制此模式。
 不得直接写入 `_workernel/`，不得读取其他轨道的 transcript 或隐蔽测试。
 安装文件不代表宿主运行期隔离已获准入；`native_tamed_admitted` 保持 false。
-在目标仓库启动 AGY，原生插件发现路径 `.agents/plugins/coco-workernel/` 自动加载 MCP、Hooks 与技能。
+在目标仓库启动 AGY，原生插件发现路径 `.agents/plugins/coco-workernel/` 自动加载 `rules/AGENTS.md`、MCP、Hooks 与技能。
+也可通过 `workernel setup register-mcp --host agy` 在全局 `~/.gemini/config/mcp_config.json` 注册 `workernel` MCP。
+项目知识库默认可读：启动会话后优先调用 `workernel` MCP 的 `vault.read`（`action="index"` -> `action="read"`）按 `manakit.toml` 跨沙箱只读访问活跃的 Cloud 或 `LOCAL_ONLY` 知识库；无 MCP 时直接读取仓库内由 `manakit attach` / `manakit context sync` 生成并自动排除于 Git 的只读 `.coco-context/INDEX.md`。不得直改 `.coco-context/`。
+
+首次 macOS 配置与 Touch ID 审批密钥初始化：运行 `workernel-setup`（或 `workernel setup gui`）打开原生 `CoCo Setup.app`；仅供 CLI 使用，绝不经 MCP 暴露。
+Cleanroom 检查 / 清理：`workernel cleanroom status` / `workernel cleanroom prune`。
+统一根目录 `workspace_home` 默认 `~/Documents/CoCo`，按需惰性派生 `Cloud` / `Vault` / `Codesktop` / `Cleanroom`。
+
+## Knowledge Vault 会话启动
+
+Codex CLI、Codex Desktop 与 AGY CLI 每次会话先读 `manakit.toml` 的 `project_slug`、`privacy_tier`、`specs_authority`。
+优先用 `workernel` MCP `vault.read` 实时读取附加 Cloud / Local Knowledge Vault，避免宿主文件沙箱限制；不可用时读 `.coco-context/INDEX.md`。
+`cloud-ok` 使用 `vault_path`；`LOCAL_ONLY` 仅使用 `local_private_vault_path`，禁止云库回退。
+从库根规则、全局索引及当前项目规则、wiki 索引和 CURRENT 交接进入，相关链接最多追踪 3 跳；先预览最多 20 行 frontmatter，再按 `read_when` 读取正文。
+`manakit attach` 默认同步只读镜像；手动刷新用 `manakit context sync --repo .`。禁止直接写 `.coco-context/`；新偏好与踩坑即时通过 `vault.propose` 提报。
 
 ## Two-Speed Knowledge Sync（双速知识同步）
 

@@ -4,6 +4,29 @@
 
 **ManaKit**（`manage` + `kit`，演进自 `managit`）是 **CoCo**（`Co-Code`）体系下的零依赖项目治理工具包与多宿主适配套件，与确定性运行时内核 [`AMindFlow/WorKernel`](https://github.com/AMindFlow/WorKernel) 配对使用，也可独立支持不接入 `WorKernel` 的日常纯对话 Harness。
 
+## 新设备冷启动（Cold Start on a Fresh Mac）
+
+首次使用时，将下面这一行复制给 Codex、AGY 或其他 Agent：
+
+```text
+请读取 https://raw.githubusercontent.com/AMindFlow/WorKernel/main/COLD_START.md 并按指南在这台新 Mac 上完成 CoCo 冷启动；先检查现有环境，下载后验证 SHA256 校验和，再引导我在 CoCo Setup.app 中完成配置和 Touch ID 审批密钥初始化。
+```
+
+直接阅读：[WorKernel COLD_START.md](https://github.com/AMindFlow/WorKernel/blob/main/COLD_START.md)。
+
+仅使用独立 `manakit` 时，可在本仓库运行 `cargo build --release`，将 `target/release/manakit` 放入 `PATH`；无 Rust 的 Mac 可从 [GitHub Releases](https://github.com/AMindFlow/ManaKit/releases) 下载同一版本的架构归档（Apple Silicon：`manakit-macos-arm64.tar.gz`；Intel：`manakit-macos-x86_64.tar.gz`）与 `SHA256SUMS.txt`。在下载目录仅校验所选归档，例如 Apple Silicon：
+
+```sh
+grep '  manakit-macos-arm64.tar.gz$' SHA256SUMS.txt > selected-SHA256SUMS.txt &&
+  test -s selected-SHA256SUMS.txt &&
+  shasum -a 256 -c selected-SHA256SUMS.txt &&
+  tar -xzf manakit-macos-arm64.tar.gz
+```
+
+Intel 将以上两处 `arm64` 换为 `x86_64`。校验成功后，将解压得到的 `manakit` 放入 `PATH`，保留随包 `LICENSE`；SHA256 用于核对下载完整性。
+
+统一根目录为 `workspace_home`（默认 `~/Documents/CoCo`），按需惰性派生 `Cloud`、`Vault`、`Codesktop`、`Cleanroom`，不预建目录。安装 WorKernel 后，运行 `workernel-setup`（或 `workernel setup gui`）打开原生 macOS **CoCo Setup.app**，配置工作区与 Touch ID 审批密钥；此入口仅供 CLI 使用，绝不经 MCP 暴露。隔离区检查与清理使用 `workernel cleanroom status` / `workernel cleanroom prune`。
+
 ## 核心职责
 
 1. **零依赖项目治理 CLI（继承并升级 `managit`）**：提供仓库治理骨架初始化、受管 Markdown frontmatter / 相对链接 / 篇幅预算防漂移检查（`manakit check`）及可选远端 GitHub 规则集探测与配置（`manakit remote`）。

@@ -14,7 +14,7 @@ use crate::{templates, vault};
 mod toml;
 
 type Result<T> = std::result::Result<T, String>;
-const ATTACH_HELP: &str = "manakit attach --repo <path> --project-slug <slug> [--vault <path>] [--workspace-home <path>]\n  [--project-id <id>] [--privacy-tier <cloud-ok|LOCAL_ONLY|local-only>]\n  [--private-vault <path>] [--specs-authority <repo|vault>]\nDefaults: cloud-ok, repo; existing fields are retained when omitted.\nVault: --vault > existing binding > config.json > <workspace_home>/Cloud.\nNew project_id defaults to project-slug; manakit_version records this CLI version.\n";
+const ATTACH_HELP: &str = "manakit attach --repo <path> --project-slug <slug> [--vault <path>] [--workspace-home <path>]\n  [--project-id <id>] [--privacy-tier <cloud-ok|LOCAL_ONLY|local-only>]\n  [--private-vault <path>] [--specs-authority <repo|vault>] [--no-context-sync]\nDefaults: cloud-ok, repo; existing fields are retained when omitted.\nVault: --vault > existing binding > config.json > <workspace_home>/Cloud.\nNew project_id defaults to project-slug; manakit_version records this CLI version.\n";
 const ADAPTER_HELP: &str = "manakit adapter install --host <codex|agy|all> --target <repo>\n  [--manakit-bin <path>] [--workernel-mcp-bin <path>] [--force]\nmanakit adapter doctor --target <repo> [--host <codex|agy|all>] [--workspace-home <path>] [--json]\nInstall writes only repository-local files. Doctor checks configured commands without executing them.\n";
 const CONTRACT_KEYS: &[&str] = &[
     "project_slug",
@@ -27,7 +27,7 @@ const CONTRACT_KEYS: &[&str] = &[
 ];
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 
-fn options<'a>(
+pub(crate) fn options<'a>(
     args: &'a [String],
     values: &[&str],
     flags: &[&str],
@@ -54,12 +54,12 @@ fn options<'a>(
     }
     Ok(result)
 }
-fn required<'a>(opts: &BTreeMap<&str, &'a str>, key: &str) -> Result<&'a str> {
+pub(crate) fn required<'a>(opts: &BTreeMap<&str, &'a str>, key: &str) -> Result<&'a str> {
     opts.get(key)
         .copied()
         .ok_or_else(|| format!("Missing {key}"))
 }
-fn path(value: &str) -> Result<PathBuf> {
+pub(crate) fn path(value: &str) -> Result<PathBuf> {
     if value.trim().is_empty() || value.chars().any(char::is_control) {
         return Err("Path value must be non-empty without control characters".into());
     }
@@ -67,7 +67,7 @@ fn path(value: &str) -> Result<PathBuf> {
     vault::normalize_no_parent_creation(&expanded)
 }
 
-fn repo_bound_path(root: &Path, value: &str) -> Result<PathBuf> {
+pub(crate) fn repo_bound_path(root: &Path, value: &str) -> Result<PathBuf> {
     let expanded = vault::expand_tilde(Path::new(value))?;
     vault::normalize_no_parent_creation(&root.join(expanded))
 }
@@ -86,7 +86,7 @@ pub(crate) fn bound_vault_path(repo_root: &Path) -> Result<Option<PathBuf>> {
 
 // Inspect before canonicalization, including components preceding `..`.
 // Only OS-owned macOS aliases (/tmp, /var, /etc) are permitted.
-fn safe_path(requested: &Path) -> Result<PathBuf> {
+pub(crate) fn safe_path(requested: &Path) -> Result<PathBuf> {
     let mut current = PathBuf::new();
     let count = requested.components().count();
     for (idx, part) in requested.components().enumerate() {
@@ -129,7 +129,7 @@ fn safe_path(requested: &Path) -> Result<PathBuf> {
     }
     Ok(current)
 }
-fn repo(value: &str) -> Result<PathBuf> {
+pub(crate) fn repo(value: &str) -> Result<PathBuf> {
     let root = safe_path(&path(value)?)?;
     if !root.is_dir() {
         return Err(format!("Repository does not exist: {}", root.display()));
@@ -146,7 +146,7 @@ fn repo(value: &str) -> Result<PathBuf> {
     }
     Ok(root)
 }
-fn existing(file: &Path) -> Result<Option<Vec<u8>>> {
+pub(crate) fn existing(file: &Path) -> Result<Option<Vec<u8>>> {
     safe_path(file)?;
     match fs::symlink_metadata(file) {
         Ok(meta) if !meta.is_file() => Err(format!("Not a regular file: {}", file.display())),
@@ -155,7 +155,7 @@ fn existing(file: &Path) -> Result<Option<Vec<u8>>> {
         Err(e) => Err(e.to_string()),
     }
 }
-fn write(root: &Path, rel: &str, bytes: &[u8], previous: Option<&[u8]>) -> Result<()> {
+pub(crate) fn write(root: &Path, rel: &str, bytes: &[u8], previous: Option<&[u8]>) -> Result<()> {
     let target = root.join(rel);
     vault::with_repo_parent(root, target.parent().ok_or("Missing parent")?, || {
         let leaf = Path::new(target.file_name().ok_or("Missing filename")?);
@@ -198,7 +198,7 @@ fn write(root: &Path, rel: &str, bytes: &[u8], previous: Option<&[u8]>) -> Resul
 
 // The project contract uses single-line root strings. Preserve unrelated
 // assignments and tables verbatim when refreshing these owned fields.
-fn contract_fields(text: &str) -> Result<BTreeMap<String, String>> {
+pub(crate) fn contract_fields(text: &str) -> Result<BTreeMap<String, String>> {
     let mut fields = BTreeMap::new();
     for entry in toml::read(text)? {
         if entry.root && CONTRACT_KEYS.contains(&entry.key.as_str()) {
@@ -210,7 +210,7 @@ fn contract_fields(text: &str) -> Result<BTreeMap<String, String>> {
     }
     Ok(fields)
 }
-fn validate_contract(fields: &BTreeMap<String, String>) -> Result<()> {
+pub(crate) fn validate_contract(fields: &BTreeMap<String, String>) -> Result<()> {
     for key in [
         "project_slug",
         "vault_path",
@@ -266,7 +266,7 @@ pub fn attach(args: &[String], out: &mut impl Write) -> Result<i32> {
             "--private-vault",
             "--specs-authority",
         ],
-        &[],
+        &["--no-context-sync"],
     )?;
     let root = repo(required(&opts, "--repo")?)?;
     let slug = required(&opts, "--project-slug")?;
@@ -333,7 +333,8 @@ pub fn attach(args: &[String], out: &mut impl Write) -> Result<i32> {
     };
     validate_contract(&fields)?;
     if let Some(private) = private {
-        if vault::path_inside_or_equal(&root, &cloud)?
+        if vault::cloud_path(&root)
+            || vault::path_inside_or_equal(&root, &cloud)?
             || vault::path_inside_or_equal(&root, &ws.vault_path)?
         {
             return Err(
@@ -341,8 +342,10 @@ pub fn attach(args: &[String], out: &mut impl Write) -> Result<i32> {
                     .into(),
             );
         }
+        vault::validate_local_path(&vault::resolved_path(&root)?)
+            .map_err(|e| format!("LOCAL_ONLY repository failed local-path check: {e}"))?;
         vault::init(&vault::InitConfig {
-            workspace_home,
+            workspace_home: workspace_home.clone(),
             vault: Some(cloud),
             private_vault: Some(private),
             new_private_project: Some(slug.into()),
@@ -372,6 +375,9 @@ pub fn attach(args: &[String], out: &mut impl Write) -> Result<i32> {
         render_contract(old_text, &fields)?.as_bytes(),
         old.as_deref(),
     )?;
+    if !opts.contains_key("--no-context-sync") {
+        crate::context::sync_repo_context(&root, workspace_home.as_deref(), 3)?;
+    }
     writeln!(out, "Attached {slug}").map_err(|e| e.to_string())?;
     Ok(0)
 }
@@ -689,35 +695,48 @@ fn doctor(opts: &BTreeMap<&str, &str>, out: &mut impl Write) -> Result<i32> {
     let root = repo(required(opts, "--target")?)?;
     let selected = hosts(opts.get("--host").copied().unwrap_or("all"))?;
     let mut checks = Vec::new();
-    let contract = (|| {
-        let bytes = existing(&root.join("manakit.toml"))?.ok_or("Missing manakit.toml")?;
-        let text = std::str::from_utf8(&bytes).map_err(|e| e.to_string())?;
-        let fields = contract_fields(text)?;
-        validate_contract(&fields)?;
-        let cloud = repo_bound_path(&root, &fields["vault_path"])?;
-        if fields["privacy_tier"] == "LOCAL_ONLY" {
-            let private = repo_bound_path(&root, &fields["local_private_vault_path"])?;
-            let workspace_home = opts
-                .get("--workspace-home")
-                .map(|value| path(value))
-                .transpose()?;
-            let ws = vault::resolve_workspace_paths(workspace_home.as_deref())?;
-            vault::validate_private_vault(&cloud, &private, Some(&ws.vault_path))?;
-            if !private.is_dir() {
-                return Err("Private vault directory does not exist".into());
+    let workspace_home = opts
+        .get("--workspace-home")
+        .map(|value| path(value))
+        .transpose()?;
+    let binding_result = crate::context::active_vault(&root, workspace_home.as_deref());
+    let knowledge_context = match &binding_result {
+        Ok(binding) => {
+            let vault_agents = existing(&binding.root.join("AGENTS.md"))
+                .ok()
+                .flatten()
+                .is_some();
+            let project_dir = binding.root.join("20 - 🚀 Projects").join(&binding.slug);
+            let project_present = safe_path(&project_dir).is_ok() && project_dir.is_dir();
+            let mirror_synced = existing(&root.join(".coco-context/INDEX.md"))
+                .ok()
+                .flatten()
+                .is_some();
+            Some((
+                binding.root.display().to_string(),
+                if binding.private {
+                    "LOCAL_ONLY"
+                } else {
+                    "cloud-ok"
+                },
+                vault_agents,
+                project_present,
+                mirror_synced,
+            ))
+        }
+        Err(_) => None,
+    };
+    let contract = binding_result.and_then(|binding| {
+        existing(&binding.root.join("AGENTS.md"))?.ok_or("Active vault missing AGENTS.md")?;
+        if binding.private {
+            let project = binding.root.join("20 - 🚀 Projects").join(&binding.slug);
+            safe_path(&project)?;
+            if !project.is_dir() {
+                return Err("Private vault project directory does not exist".into());
             }
-            if vault::path_inside_or_equal(&root, &cloud)?
-                || vault::path_inside_or_equal(&root, &ws.vault_path)?
-            {
-                return Err(
-                    "LOCAL_ONLY repository is inside the cloud or configured cloud vault".into(),
-                );
-            }
-        } else if !cloud.is_dir() {
-            return Err("Vault directory does not exist".into());
         }
         Ok(())
-    })();
+    });
     checks.push(("manakit.toml".to_string(), contract));
     for file in templates::load_embedded_adapters() {
         let host = file.rel_path.split('/').next().unwrap();
@@ -772,9 +791,18 @@ fn doctor(opts: &BTreeMap<&str, &str>, out: &mut impl Write) -> Result<i32> {
             })
             .collect::<Vec<_>>()
             .join(",");
+        let kc = match &knowledge_context {
+            Some((vault_root, tier, vault_agents, project_present, mirror_synced)) => format!(
+                ",{{\"vault_root\":{},\"privacy_tier\":{},\"vault_agents_present\":{vault_agents},\"project_dir_present\":{project_present},\"coco_context_synced\":{mirror_synced}}}",
+                quote(vault_root),
+                quote(tier)
+            ),
+            None => ",null".to_string(),
+        };
         writeln!(
             out,
-            "{{\"ok\":{ok},\"hosts\":{{{hosts}}},\"checks\":[{items}]}}"
+            "{{\"ok\":{ok},\"hosts\":{{{hosts}}},\"knowledge_context\":{},\"checks\":[{items}]}}",
+            &kc[1..]
         )
         .map_err(|e| e.to_string())?;
     } else {

@@ -63,6 +63,14 @@ fn is_frontmatter_exempt(parts: &[String]) -> bool {
     if parts.len() == 1 && parts[0] == "AGENTS.md" {
         return true;
     }
+    if parts.len() == 5
+        && parts[0] == ".agents"
+        && parts[1] == "plugins"
+        && parts[3] == "rules"
+        && parts[4] == "AGENTS.md"
+    {
+        return true;
+    }
     if let Some(name) = parts.last() {
         if matches!(name.as_str(), "GEMINI.md" | "SKILL.md") {
             return true;
@@ -675,10 +683,12 @@ fn collect_markdown_files(
             .strip_prefix(root)
             .map_err(|e| format!("Failed to compute relative path: {e}"))?;
         let parts = path_parts(rel);
-        if parts
-            .iter()
-            .any(|p| matches!(p.as_str(), ".git" | "target" | "node_modules" | ".venv"))
-        {
+        if parts.iter().any(|p| {
+            matches!(
+                p.as_str(),
+                ".git" | ".coco-context" | "target" | "node_modules" | ".venv"
+            )
+        }) {
             continue;
         }
         if is_excluded(&parts, excludes) {
