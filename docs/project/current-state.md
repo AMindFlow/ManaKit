@@ -12,7 +12,7 @@ read_when:
 
 ## 基线状态
 
-- **当前阶段**：`M0`–`M3.5` 已全部完成（零依赖 Rust `manakit` CLI、版本化规范包、双模 `00~99` Vault 引擎、防 Leader 自锁与严格 protojson 的 `manakit hook-guard`、AGY 原生插件包 / Codex `.codex/config.toml` 与四层双速知识同步模板全部落地并通过验证）。
+- **当前阶段**：`M0`–`M3.5.2` 已全部完成（零依赖 Rust `manakit` CLI、版本化规范包、双模 `00~99` Vault 引擎、防 Leader 自锁与严格 protojson 的 `manakit hook-guard`、AGY 原生插件包 / Codex `.codex/config.toml`、四层双速知识同步模板、统一工作空间 `workspace_home` 派生与去硬编码整改全部落地并通过验证）。
 - **默认分支**：`main`（遵循 GitHub Flow；特性开发在独立分支 / `git worktree` 中进行并经交叉审查后合入）。
 - **开源/源码可用协议**：`MIT + NO CLAUDE License (MITNC-1.0)`（`Cargo.toml` 已声明 `license-file = "LICENSE"` 且无 `license = ...`，零外部 crate 依赖）。
 
@@ -23,13 +23,13 @@ read_when:
 ## 未决决策与已知风险
 
 - **保守准入原则**：`manakit adapter doctor` 对当前 `AGY 1.6.1` 与 `Codex CLI 0.174.0` 如实汇报 `native_tamed_admitted: false` 及 `track_a_mode: "workernel_managed"`，直至宿主原生钩子运行期 Fail-Closed 全条件正向证实。
-- **真实用户 Vault 与隐私库保护**：`/Users/masterbee/Services/Google Drive/Mirrors/hive` 仅只读参考；`local_private_vault_path` 默认 `~/Documents/CoCo/Vault` 且按需惰性创建，平时绝不预建。
+- **真实用户 Vault 与隐私库保护**：真实用户知识库仅只读参考；`local_private_vault_path` 默认 `~/Documents/CoCo/Vault` 且按需惰性创建，平时绝不预建。
 
 ## 验证入口
 
 - 文档防漂移检查：`managit check` 与 `cargo run -- check`
 - 格式化、静态检查与测试：`cargo fmt --all -- --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`
-- Vault 校验基准：`cargo run -- vault check --root /Users/masterbee/Codesktop/CoCo/kickoff/vault-reference --strict`
+- Vault 校验基准：`cargo test --test vault_init_and_check_tests`（参考库仅通过仓库祖先目录定位；写入均使用临时夹具）
 
 ## 下一步建议阅读
 

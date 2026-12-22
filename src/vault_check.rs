@@ -226,15 +226,28 @@ mod approval {
         Ok(val)
     }
 
-    pub(super) fn private_vault_path(bytes: &[u8]) -> Result<Option<String>, String> {
+    pub(super) fn workspace_config(bytes: &[u8]) -> Result<super::WorkspaceConfigJson, String> {
         let Json::Object(mut object) = parse(bytes)? else {
             return Err("config must be a JSON object".into());
         };
-        match object.remove("local_private_vault_path") {
-            Some(Json::String(path)) => Ok(Some(path)),
+        let mut field = |key: &str| match object.remove(key) {
+            Some(Json::String(path))
+                if !path.trim().is_empty() && !path.chars().any(char::is_control) =>
+            {
+                Ok(Some(path))
+            }
             None => Ok(None),
-            Some(_) => Err("local_private_vault_path must be a string".into()),
-        }
+            Some(_) => Err(format!(
+                "{key} must be a non-empty string without control characters"
+            )),
+        };
+        Ok(super::WorkspaceConfigJson {
+            workspace_home: field("workspace_home")?,
+            vault_path: field("vault_path")?,
+            local_private_vault_path: field("local_private_vault_path")?,
+            codesktop_dir: field("codesktop_dir")?,
+            cleanroom_dir: field("cleanroom_dir")?,
+        })
     }
 
     fn quote(s: &str) -> String {
@@ -632,8 +645,17 @@ mod approval {
         }
     }
 }
-pub(super) fn private_vault_path(bytes: &[u8]) -> Result<Option<String>, String> {
-    approval::private_vault_path(bytes)
+#[derive(Default)]
+pub(super) struct WorkspaceConfigJson {
+    pub workspace_home: Option<String>,
+    pub vault_path: Option<String>,
+    pub local_private_vault_path: Option<String>,
+    pub codesktop_dir: Option<String>,
+    pub cleanroom_dir: Option<String>,
+}
+
+pub(super) fn workspace_config(bytes: &[u8]) -> Result<WorkspaceConfigJson, String> {
+    approval::workspace_config(bytes)
 }
 #[path = "vault_unicode.rs"]
 mod unicode;

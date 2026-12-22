@@ -59,4 +59,7 @@ awk '{ sub(/\r$/, "") } NR==1 && $0 != "---" { exit } NR<=20 { print } NR>1 && $
 
 ## 6. 隐私分流红线（`PRIVACY_TIER: LOCAL_ONLY`）
 - 若项目声明 `privacy_tier: LOCAL_ONLY`，**严禁向本云同步 Vault 写入、投影或投递任何信息**。
-- `LOCAL_ONLY` 项目必须自动路由至用户可配置的本机非云同步库路径 `local_private_vault_path`（在 `~/.agents/.coco/config.json` 中配置，默认 `~/Documents/CoCo/Vault`，内部保持完全同构的 `20 - 🚀 Projects/<proj>/` 层级；**仅在实际初始化或运行 `LOCAL_ONLY` 项目时按需惰性创建，平时绝不预建空目录污染用户磁盘**，且启动时强制校验不位于任何云盘挂载点下）。
+- 工作区配置位于 `<COCO_HOME>/config.json`（`COCO_HOME` 默认 `~/.agents/.coco`）。`workspace_home` 默认 `~/Documents/CoCo`；`--workspace-home` > 非空 `COCO_WORKSPACE_HOME` > 配置值 > 默认值。
+- 四个目录由工作区派生：`vault_path` → `Cloud`、`local_private_vault_path` → `Vault`、`codesktop_dir` → `Codesktop`、`cleanroom_dir` → `Cleanroom`。显式自定义路径保留；覆盖工作区时，等于旧工作区默认子目录的配置值随新工作区重算。
+- `LOCAL_ONLY` 项目必须路由至本机非云同步 `local_private_vault_path`（默认 `<workspace_home>/Vault`，即 `~/Documents/CoCo/Vault`），保留同构 `20 - 🚀 Projects/<proj>/` 层级；只在实际初始化 `LOCAL_ONLY` 项目时惰性创建。拒绝与实际主库或配置主库重叠、云同步目录、非本地挂载和旧隐私目录 `~/Vault-Local-Private`。
+- 路径解析只读。常规命令不预建 `Vault`、`Codesktop`、`Cleanroom`；指定其他主库时不额外创建默认 `Cloud`。默认代码路径为 `<codesktop_dir>/<slug>`，仅写入项目模板，不创建代码目录。

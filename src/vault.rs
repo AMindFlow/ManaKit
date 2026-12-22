@@ -97,13 +97,14 @@ const PRIVATE_AGENTS: &str = "\
 
 - **目录定位**：专用于存放 `privacy_tier: LOCAL_ONLY` 的高敏/内网项目知识与 `_workernel/` 账本，结构与主库 `20 - 🚀 Projects/<project_slug>/` 完全同构。
 - **物理隔离红线**：
-  1. 本目录路径由 `~/.agents/.coco/config.json` 的 `local_private_vault_path` 配置（默认 `~/Documents/CoCo/Vault`），严禁指向任何 Google Drive、iCloud Drive 或网络云同步挂载点。
+  1. 本目录路径由 `<COCO_HOME>/config.json`（`COCO_HOME` 默认 `~/.agents/.coco`）的 `workspace_home`（默认 `~/Documents/CoCo`）与 `local_private_vault_path` 配置（默认 `<workspace_home>/Vault`，即 `~/Documents/CoCo/Vault`，仅 LOCAL_ONLY 按需创建），严禁指向任何 Google Drive、iCloud Drive 或网络云同步挂载点。
   2. 本目录下的任何内容严禁复制或投递至云同步主 Vault 或未授权公网远端。
 ";
 
 #[derive(Debug, Default)]
 pub struct InitConfig {
-    pub vault: PathBuf,
+    pub workspace_home: Option<PathBuf>,
+    pub vault: Option<PathBuf>,
     pub private_vault: Option<PathBuf>,
     pub new_project: Option<String>,
     pub new_private_project: Option<String>,
@@ -137,36 +138,163 @@ fn home() -> Result<PathBuf, String> {
         .ok_or_else(|| "HOME is required for default vault/code paths".to_string())
 }
 
-pub(crate) fn default_private_vault() -> Result<PathBuf, String> {
+#[derive(Debug)]
+pub(crate) struct WorkspacePaths {
+    #[expect(
+        dead_code,
+        reason = "Shared workspace model; currently only derived paths are consumed"
+    )]
+    pub workspace_home: PathBuf,
+    pub vault_path: PathBuf,
+    pub local_private_vault_path: PathBuf,
+    pub codesktop_dir: PathBuf,
+    #[expect(
+        dead_code,
+        reason = "Reserved workspace path; ManaKit must never create Cleanroom"
+    )]
+    pub cleanroom_dir: PathBuf,
+}
+
+pub(crate) fn expand_tilde(path: &Path) -> Result<PathBuf, String> {
+    if let Ok(rest) = path.strip_prefix("~") {
+        Ok(home()?.join(rest))
+    } else {
+        Ok(path.to_path_buf())
+    }
+}
+
+fn expand_abs(path: &Path) -> Result<PathBuf, String> {
+    let expanded = expand_tilde(path)?;
+    std::path::absolute(expanded).map_err(|e| e.to_string())
+}
+
+// Configuration resolution is read-only; consumers create only their requested target.
+pub(crate) fn resolve_workspace_paths(
+    workspace_home_override: Option<&Path>,
+) -> Result<WorkspacePaths, String> {
     let config_dir = match env::var_os("COCO_HOME").filter(|value| !value.is_empty()) {
-        Some(path) => PathBuf::from(path),
+        Some(value) => {
+            if value.to_string_lossy().trim().is_empty() {
+                return Err("COCO_HOME must not be whitespace-only".into());
+            }
+            expand_abs(Path::new(&value))?
+        }
         None => home()?.join(".agents/.coco"),
     };
     let config_path = config_dir.join("config.json");
-    match fs::read(&config_path) {
-        Ok(bytes) => {
-            if let Some(path) = validation::private_vault_path(&bytes)
-                .map_err(|e| format!("Invalid {}: {e}", config_path.display()))?
-            {
-                if path.trim().is_empty() {
-                    return Err(format!(
-                        "Invalid {}: local_private_vault_path must not be empty",
-                        config_path.display()
-                    ));
-                }
-                return Ok(if path == "~" {
-                    home()?
-                } else if let Some(rest) = path.strip_prefix("~/") {
-                    home()?.join(rest)
-                } else {
-                    PathBuf::from(path)
-                });
+    let cfg = match fs::read(&config_path) {
+        Ok(bytes) => validation::workspace_config(&bytes)
+            .map_err(|e| format!("Invalid {}: {e}", config_path.display()))?,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Default::default(),
+        Err(e) => return Err(format!("Cannot read {}: {e}", config_path.display())),
+    };
+    let stored_ws = match cfg.workspace_home {
+        Some(path) => expand_abs(Path::new(&path))?,
+        None => std::path::absolute(home()?.join("Documents/CoCo")).map_err(|e| e.to_string())?,
+    };
+    let env_ws = match env::var_os("COCO_WORKSPACE_HOME").filter(|value| !value.is_empty()) {
+        Some(value) => {
+            if value.to_string_lossy().trim().is_empty() {
+                return Err("COCO_WORKSPACE_HOME must not be whitespace-only".into());
+            }
+            Some(PathBuf::from(value))
+        }
+        None => None,
+    };
+    let effective_ws = match workspace_home_override.or(env_ws.as_deref()) {
+        Some(path) => expand_abs(path)?,
+        None => stored_ws.clone(),
+    };
+    let ws_overridden = effective_ws != stored_ws;
+    let derived = |value: Option<String>, leaf: &str| -> Result<PathBuf, String> {
+        if let Some(value) = value {
+            let path = expand_abs(Path::new(&value))?;
+            if !ws_overridden || path != stored_ws.join(leaf) {
+                return Ok(path);
             }
         }
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => return Err(format!("Cannot read {}: {e}", config_path.display())),
+        Ok(effective_ws.join(leaf))
+    };
+    Ok(WorkspacePaths {
+        vault_path: derived(cfg.vault_path, "Cloud")?,
+        local_private_vault_path: derived(cfg.local_private_vault_path, "Vault")?,
+        codesktop_dir: derived(cfg.codesktop_dir, "Codesktop")?,
+        cleanroom_dir: derived(cfg.cleanroom_dir, "Cleanroom")?,
+        workspace_home: effective_ws,
+    })
+}
+
+pub(crate) fn normalize_no_parent_creation(requested: &Path) -> Result<PathBuf, String> {
+    let absolute = if requested.is_absolute() {
+        requested.to_path_buf()
+    } else {
+        env::current_dir()
+            .map_err(|e| e.to_string())?
+            .join(requested)
+    };
+    let mut current = PathBuf::new();
+    let count = absolute.components().count();
+    for (idx, part) in absolute.components().enumerate() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                match fs::symlink_metadata(&current) {
+                    Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => {}
+                    _ => {
+                        return Err(format!(
+                            "Cannot traverse '..' through non-directory or missing path: {}",
+                            current.display()
+                        ))
+                    }
+                }
+                current.pop();
+            }
+            other => {
+                current.push(other.as_os_str());
+                match fs::symlink_metadata(&current) {
+                    Ok(meta) if meta.file_type().is_symlink() => {
+                        #[cfg(target_os = "macos")]
+                        {
+                            if ["/tmp", "/var", "/etc"]
+                                .iter()
+                                .any(|p| current == Path::new(p))
+                                && meta.uid() == 0
+                            {
+                                let resolved =
+                                    fs::canonicalize(&current).map_err(|e| e.to_string())?;
+                                if resolved
+                                    == Path::new("/private")
+                                        .join(current.strip_prefix("/").unwrap())
+                                {
+                                    current = resolved;
+                                    continue;
+                                }
+                            }
+                        }
+                        return Err(format!("Symlink is not allowed: {}", current.display()));
+                    }
+                    Ok(meta) if idx + 1 < count && !meta.is_dir() => {
+                        return Err(format!("Not a directory: {}", current.display()));
+                    }
+                    Ok(_) => {}
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                    Err(e) => return Err(format!("Cannot inspect {}: {e}", current.display())),
+                }
+            }
+        }
     }
-    Ok(home()?.join("Documents/CoCo/Vault"))
+    Ok(current)
+}
+
+pub(crate) fn path_inside_or_equal(candidate: &Path, root: &Path) -> Result<bool, String> {
+    let candidate = resolved_path(candidate)?;
+    let root = resolved_path(root)?;
+    #[cfg(target_os = "macos")]
+    let (candidate, root) = (
+        PathBuf::from(candidate.to_string_lossy().to_lowercase()),
+        PathBuf::from(root.to_string_lossy().to_lowercase()),
+    );
+    Ok(candidate.starts_with(&root))
 }
 
 // Resolve existing ancestors (including symlinks) before appending missing components.
@@ -366,25 +494,58 @@ pub(crate) fn validate_slug(slug: &str) -> Result<(), String> {
 pub(crate) fn validate_private_vault(
     main_vault: &Path,
     requested: &Path,
+    configured_cloud_vault: Option<&Path>,
 ) -> Result<PathBuf, String> {
-    let main_root = resolved_path(main_vault)?;
     let resolved = resolved_path(requested)?;
-    let requested = std::path::absolute(requested).map_err(|e| e.to_string())?;
+    let normalized = normalize_no_parent_creation(requested)?;
     let forbidden = home()?.join("Vault-Local-Private");
     let resolved_forbidden = resolved_path(&home()?)?.join("Vault-Local-Private");
-    if forbidden_private_path(&requested, &forbidden)
+    if forbidden_private_path(&normalized, &forbidden)
         || forbidden_private_path(&resolved, &resolved_forbidden)
     {
         return Err("--private-vault must not use ~/Vault-Local-Private".into());
     }
-    if resolved.starts_with(&main_root) || main_root.starts_with(&resolved) {
-        return Err("--private-vault must be separate from --vault".to_string());
+    for cloud in std::iter::once(main_vault).chain(configured_cloud_vault) {
+        if path_inside_or_equal(&resolved, cloud)? || path_inside_or_equal(cloud, &resolved)? {
+            return Err(
+                "--private-vault must be separate from --vault and configured cloud vault".into(),
+            );
+        }
     }
-    if cloud_path(&requested) || cloud_path(&resolved) {
+    if cloud_path(&normalized) || cloud_path(&resolved) {
         return Err("--private-vault must not be in a cloud-sync path".to_string());
     }
     validate_local_path(&resolved)?;
-    Ok(requested)
+    Ok(normalized)
+}
+
+fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+fn repo_bound_vault_from_cwd() -> Result<Option<PathBuf>, String> {
+    let cwd = env::current_dir().map_err(|e| e.to_string())?;
+    let home_dir = home().ok().and_then(|h| fs::canonicalize(h).ok());
+    let mut cur = Some(cwd.as_path());
+    while let Some(dir) = cur {
+        if let Some(ref home_root) = home_dir {
+            if fs::canonicalize(dir).ok().as_ref() == Some(home_root) {
+                break;
+            }
+        }
+        let manifest = dir.join("manakit.toml");
+        if let Ok(meta) = fs::symlink_metadata(&manifest) {
+            if meta.is_file() && !meta.file_type().is_symlink() {
+                return crate::adapter::bound_vault_path(dir);
+            }
+            break;
+        }
+        if dir.join(".git").exists() {
+            break;
+        }
+        cur = dir.parent();
+    }
+    Ok(None)
 }
 
 pub fn init(config: &InitConfig) -> Result<(), String> {
@@ -401,22 +562,39 @@ pub fn init(config: &InitConfig) -> Result<(), String> {
     if let Some(slug) = slug {
         validate_slug(slug)?;
     }
+    let ws = resolve_workspace_paths(config.workspace_home.as_deref())?;
+    let repo_bound = if config.vault.is_none() {
+        repo_bound_vault_from_cwd()?
+    } else {
+        None
+    };
+    let main_vault = config
+        .vault
+        .as_deref()
+        .or(repo_bound.as_deref())
+        .unwrap_or(&ws.vault_path);
     let private = config.new_private_project.is_some();
     let root = if private {
         let requested = match &config.private_vault {
             Some(path) => path.clone(),
-            None => default_private_vault()?,
+            None => ws.local_private_vault_path.clone(),
         };
-        validate_private_vault(&config.vault, &requested)?
+        validate_private_vault(main_vault, &requested, Some(&ws.vault_path))?
     } else {
-        resolved_path(&config.vault)?;
-        std::path::absolute(&config.vault).map_err(|e| e.to_string())?
+        resolved_path(main_vault)?;
+        normalize_no_parent_creation(main_vault)?
     };
     let code_path = match slug {
-        Some(slug) => Some(match &config.code_path {
-            Some(path) => path.clone(),
-            None => home()?.join("Codesktop").join(slug),
-        }),
+        Some(slug) => {
+            let candidate = match &config.code_path {
+                Some(path) => path.clone(),
+                None => ws.codesktop_dir.join(slug),
+            };
+            if candidate.to_string_lossy().chars().any(char::is_control) {
+                return Err("Code path must not contain control characters".into());
+            }
+            Some(candidate)
+        }
         None => None,
     };
     let timestamp = current_timestamp()?;
@@ -454,14 +632,16 @@ pub fn init(config: &InitConfig) -> Result<(), String> {
             } else {
                 text.to_string()
             };
+            let code_path_str = code_path.to_string_lossy();
             let rendered = template
                 .replace("project: \"{{PROJECT_NAME}}\"", "project: {{PROJECT_NAME}}")
                 .replace("2026-12-21T23:45:00", &timestamp)
                 .replace("{{PROJECT_NAME}}", slug)
                 .replace(
-                    &format!("/Users/masterbee/Codesktop/{slug}"),
-                    &code_path.to_string_lossy(),
-                );
+                    "cd {{CODE_PATH}}",
+                    &format!("cd {}", shell_quote(&code_path_str)),
+                )
+                .replace("{{CODE_PATH}}", &code_path_str);
             let target = format!("{PROJECTS}/{slug}/{rel}");
             write_file(&root, &target, rendered.as_bytes(), config.force, private)?;
         }
@@ -523,6 +703,9 @@ fn enter_root(root: &Path, allow_system_aliases: bool) -> Result<(), String> {
     for component in root.components() {
         if component == Component::RootDir {
             continue;
+        }
+        if matches!(component, Component::ParentDir | Component::CurDir) {
+            return Err("Vault root must be normalized without '.' or '..'".into());
         }
         let seg = Path::new(component.as_os_str());
         current.push(seg);

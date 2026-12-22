@@ -60,13 +60,14 @@ impl Default for InitConfig {
 }
 
 pub fn expand_user_path(path: &Path) -> PathBuf {
-    let raw = path.to_string_lossy();
-    let home = env::var_os("HOME").or_else(|| env::var_os("USERPROFILE"));
-    let expanded = if raw == "~" {
-        home.map(PathBuf::from)
-            .unwrap_or_else(|| path.to_path_buf())
-    } else if let Some(rest) = raw.strip_prefix("~/").or_else(|| raw.strip_prefix("~\\")) {
+    let home = env::var_os("HOME")
+        .filter(|v| !v.is_empty())
+        .or_else(|| env::var_os("USERPROFILE").filter(|v| !v.is_empty()));
+    let expanded = if let Ok(rest) = path.strip_prefix("~") {
         home.map(|h| PathBuf::from(h).join(rest))
+            .unwrap_or_else(|| path.to_path_buf())
+    } else if let Some(rest) = path.to_string_lossy().strip_prefix("~\\") {
+        home.map(|h| PathBuf::from(h).join(rest.trim_start_matches(['/', '\\'])))
             .unwrap_or_else(|| path.to_path_buf())
     } else {
         path.to_path_buf()
