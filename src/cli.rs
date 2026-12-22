@@ -24,6 +24,7 @@ USAGE:
     manakit vault <init|check>    Initialize or validate a knowledge vault
     manakit hook-guard --host <agy|codex> [--state-file <path>]
     manakit attach [OPTIONS]      Attach a repository to a vault
+    manakit context sync [OPTIONS]  Refresh the read-only knowledge mirror
     manakit adapter <install|doctor> [OPTIONS]
     manakit --help | --version
 
@@ -139,6 +140,7 @@ pub fn run(program: &str, args: &[String]) -> Result<i32, String> {
         "conventions" => handle_conventions(&args[1..], &mut stdout),
         "vault" => handle_vault(&args[1..], &mut stdout),
         "hook-guard" => Ok(crate::hook_guard::run(&args[1..], &mut stdout)),
+        "context" => crate::context::run(&args[1..], &mut stdout),
         "attach" => crate::adapter::attach(&args[1..], &mut stdout),
         "adapter" => crate::adapter::run(&args[1..], &mut stdout),
         other => Err(format!(

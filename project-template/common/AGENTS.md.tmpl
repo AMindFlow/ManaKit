@@ -21,8 +21,15 @@ Autonomously decide how to fulfill authorized requirements; never redefine requi
 
 This repository uses frontmatter-based (`summary`, `read_when`) on-demand discovery; do not bulk-read entire doc directories by default. Identify candidate docs by domain, preview candidate frontmatter first, and load a body only when `read_when` matches (see [metadata.md](docs/.agent/conventions/metadata.md)).
 
+**Attached Knowledge Vault (Codex CLI, Codex Desktop, AGY CLI):**
+
+- At session boot, inspect `manakit.toml` for `project_slug`, `privacy_tier`, and `specs_authority`. Prefer live `workernel` MCP `vault.read` to reach the attached Knowledge Vault across host filesystem sandbox boundaries; fall back to the read-only `.coco-context/INDEX.md` workspace mirror.
+- Use `vault_path` for `cloud-ok`; use only `local_private_vault_path` for `LOCAL_ONLY`, with no cloud fallback. Start at vault rules, the optional global index, and current project rules, wiki index, and CURRENT handoff. Follow relevant global/current-project wiki links up to 3 hops, previewing at most 20 frontmatter lines before loading matching bodies.
+- `manakit attach` syncs the mirror by default; refresh with `manakit context sync --repo .`. Immediately submit new preferences, corrections, and verified pitfalls through `vault.propose` (private vault only for `LOCAL_ONLY`). Never write directly to `_workernel/` or `.coco-context/`.
+
 **Cold-start boot order:**
 
+- **Attached Knowledge Vault (Cloud / Local):** When `manakit.toml` is present, read `project_slug`, `privacy_tier`, and `specs_authority` first, then load active project and global knowledge via `workernel` MCP `vault.read` (`action="index"` -> `action="read"`) or the git-excluded local read-only mirror `.coco-context/INDEX.md` (refreshed by `manakit attach` / `manakit context sync --repo .`). This keeps both `cloud-ok` and `LOCAL_ONLY` docs readable by default in Codex CLI, Codex Desktop, and AGY CLI without widening Vault write access.
 - **Project kickoff (no confirmed phases yet):** Read [overview.md](docs/project/overview.md) and [roadmap.md](docs/project/roadmap.md) first; keep [roadmap.md](docs/project/roadmap.md) in template state until the user shares a sufficiently complete vision and requirements, then collaborate to design and confirm the Roadmap before drafting initial specs.
 - **Ongoing work:** Check the active handoff first ([handoff.md](docs/.agent/handoff.md) on main-line work, or `docs/.agent/handoffs/<branch-or-workpack>.md` on a feature branch / parallel worktree), then [current-state.md](docs/project/current-state.md) for phase baseline and verification entrypoints; load [roadmap.md](docs/project/roadmap.md) when checking milestone sequence or phase exit criteria, and [overview.md](docs/project/overview.md) only when long-term scope, terminology, or architecture ownership is needed.
 

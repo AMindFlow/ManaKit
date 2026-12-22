@@ -26,6 +26,23 @@
 - **要求** `vault init` 支持 `--workspace-home`，省略 `--vault` 时按[统一工作区契约](dual-mode-vault.md#mk-vault-004-统一工作区与零硬编码m352)解析主库；`vault check` 的 `--root` 继续默认为当前目录。`init`、`check`、`conventions` 不预建工作区的 Cloud/Vault/Codesktop/Cleanroom。
 - **验收** 隔离临时目录测试验证各命令实际输出、副作用和默认路径；`cargo test`、`cargo clippy --all-targets -- -D warnings`、`manakit check` 通过，文档检查 0 errors / 0 warnings。
 
+## MK-CLI-005 macOS 冷启动与发布（M4 Track 2）
+
+- **来源** 项目 Owner 的 M4 Track 2 冷启动、macOS 发布工作流与技能更新要求。
+- **要求** [发布工作流](../../../.github/workflows/release.yml)在 `v*` 标签推送或手动触发时，于 `macos-15` 分别构建 `aarch64-apple-darwin` / `x86_64-apple-darwin`；归档仅含 `manakit` 与 `LICENSE`，输出 `manakit-macos-arm64.tar.gz` / `manakit-macos-x86_64.tar.gz` 及 `SHA256SUMS.txt`。仅 `refs/tags/v` 发布作业具备 `contents: write`，合并校验和后创建或更新 Release。
+- **要求** [README](../../../README.md)提供 WorKernel `COLD_START.md` 单行代理提示词、源码与免 Rust 二进制安装入口；两个适配器技能模板保留原有约束，补充 `workernel-setup` / `workernel setup gui`、仅 CLI 的 Touch ID 审批密钥配置、Cleanroom 命令与惰性 `workspace_home` 派生路径。
+- **验收** `directory_governance_tests` 检查工作流目标、校验和与无硬编码/禁用供应商标记，并检查 README 入口和安装后双宿主技能；原有技能断言完整保留。`cargo fmt --all -- --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`、`cargo run -- check` 均通过，文档 0 errors / 0 warnings。
+- **验证边界** 本地静态检查不代表 GitHub macOS 构建或 Release 发布已执行；首次标签发布后还需验证下载、校验和及两种架构启动。GUI 和上游冷启动指南由 WorKernel 提供。
+
+## MK-CLI-006 默认知识库可读性
+
+- **来源** 项目 Owner 本轮明确要求；按指定位置直接更新此规格，本地功能验证通过，跨模型门禁待完成。
+- **要求** `context sync --repo <path> [--workspace-home <path>] [--max-hops <N>]` 默认 3 跳；`attach` 写入契约后自动同步，`--no-context-sync` 可跳过。只读取活动库，`LOCAL_ONLY` 校验私库且拒绝仓库位于云同步路径或云库，禁止预建惰性工作区目录。
+- **边界** 无符号链接读取；种子为库根规则、可选全局索引、当前项目规则/wiki 索引/CURRENT；链接仅到活动库全局知识与当前项目 wiki，排除运行时、Inbox、附件、归档、Git 及其他项目。导出 wiki 链接转为 `pointer:`，索引列出 slug、隐私等级、来源、跳数及镜像文件。
+- **落盘** 写镜像前原子更新 Git `info/exclude`（兼容 `.git` 目录、worktree gitdir 与 commondir），保留原有内容且不改 `.gitignore`。刷新文件先设 `0600` 再删除，新文件原子写入并设 `0444`；镜像目录按 cloud/local 分别为 `0755`/`0700`。
+- **宿主** Codex CLI/Desktop 与 AGY CLI 优先 `vault.read`，回退 `.coco-context/INDEX.md`，先读不超过 20 行 frontmatter 再按相关性最多 3 跳；新偏好与踩坑即时 `vault.propose`。AGY 插件常驻规则自动安装；doctor 校验全部适配器文件、活动库规则及私库项目目录。
+- **验收** 独立临时夹具覆盖双隐私模式、Git 两种布局、刷新/跳数/越界/符号链接、check 排除镜像与 Leader 读允许/写拒绝；执行 fmt、Clippy、全量测试与根目录 check（0 errors / 0 warnings）。
+
 ## 设计决定
 
 - **选择 `.tmpl` 模板后缀**：在 `build.rs` 嵌入时剥离 `.tmpl`，使 `ManaKit` 自身仓库在不传 `--exclude` 参数时也能直接通过 `managit check` 与 `docs-check` CI，同时保留 `project-template/AGENTS.md` 作为合法受管目录规则文件。

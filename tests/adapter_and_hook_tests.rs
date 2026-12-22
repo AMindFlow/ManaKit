@@ -2721,6 +2721,7 @@ const CODEX_ADAPTER_FILES: &[&str] = &[
 ];
 
 const AGY_ADAPTER_FILES: &[&str] = &[
+    ".agents/plugins/coco-workernel/rules/AGENTS.md",
     ".agents/plugins/coco-workernel/plugin.json",
     ".agents/plugins/coco-workernel/hooks.json",
     ".agents/plugins/coco-workernel/mcp_config.json",
@@ -3795,7 +3796,8 @@ fn cross_review_doctor_requires_local_private_directory() {
             "file" => write_file(&private, "not a directory"),
             "directory" => {
                 fs::remove_file(&private).unwrap();
-                fs::create_dir(&private).unwrap();
+                fs::create_dir_all(private.join("20 - 🚀 Projects/private-dir")).unwrap();
+                write_file(&private.join("AGENTS.md"), "# Private Vault\n");
             }
             _ => {}
         }

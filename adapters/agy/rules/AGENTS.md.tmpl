@@ -1,0 +1,6 @@
+# CoCo WorKernel Plugin Rules (AGY)
+
+- Follow `MITNC-1.0`: route automated work only across OpenAI GPT (`codex`) and Google Gemini (`agy`).
+- Keep `workernel_managed` as the default isolation mode for all tracks (`Track-A` always requires `workernel_managed`; `native_tamed_admitted` stays `false`).
+- **Attached Knowledge Vault (Cloud & Local):** Inspect `manakit.toml` on session boot (`project_slug`, `privacy_tier`, `specs_authority`). Read active project and global knowledge docs via the `workernel` MCP `vault.read` tool (`action="index"` -> `action="read"`, 3-hop progressive disclosure, `<=20`-line frontmatter first) so both `cloud-ok` and `LOCAL_ONLY` Vault docs stay readable inside the AGY sandbox. If MCP is unavailable, read the git-excluded local mirror `.coco-context/INDEX.md` (`manakit context sync --repo .`).
+- **Write Boundaries & Two-Speed Sync:** Never write directly to `_workernel/`, `.coco-context/`, `10 - 🧠 Global/`, or `wiki/`. Submit human preferences and verified pitfalls immediately via `vault.propose` (`LOCAL_ONLY` projects never write to cloud global `proposals/`).

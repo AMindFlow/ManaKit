@@ -2112,3 +2112,89 @@ fn static_zero_hardcoding_hygiene_scan_across_repo() {
         legacy_codesktop_hits.join(", ")
     );
 }
+
+#[test]
+fn m4_cold_start_release_and_installed_skills_preserve_onboarding_contract() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let workflow = fs::read_to_string(root.join(".github/workflows/release.yml"))
+        .expect("macOS release workflow must exist");
+    for required in [
+        "macos-15",
+        "aarch64-apple-darwin",
+        "x86_64-apple-darwin",
+        "SHA256SUMS.txt",
+        "shasum -a 256",
+        "workflow_dispatch:",
+        "startsWith(github.ref, 'refs/tags/v')",
+        "contents: read",
+        "contents: write",
+        "gh release create",
+        "gh release upload",
+        "--clobber",
+    ] {
+        assert!(workflow.contains(required), "workflow missing {required}");
+    }
+    let readme = fs::read_to_string(root.join("README.md")).unwrap();
+    for required in [
+        "https://raw.githubusercontent.com/AMindFlow/WorKernel/main/COLD_START.md",
+        "workernel-setup",
+        "manakit-macos-arm64.tar.gz",
+        "manakit-macos-x86_64.tar.gz",
+    ] {
+        assert!(readme.contains(required), "README missing {required}");
+    }
+
+    let sb = TestSandbox::new("m4-cold-start");
+    let repo = sb.init_governed_repo("repo", "ColdStart");
+    sb.run_manakit(["adapter", "install", "--host", "all", "--target", p(&repo)])
+        .assert_success("install cold-start skills");
+    let mut clean_assets = vec![("release workflow".to_owned(), workflow)];
+    for (host, installed) in [
+        ("codex", ".codex/skills/coco-workernel/SKILL.md"),
+        (
+            "agy",
+            ".agents/plugins/coco-workernel/skills/coco-workernel/SKILL.md",
+        ),
+    ] {
+        for path in [
+            root.join(format!("adapters/{host}/SKILL.md.tmpl")),
+            repo.join(installed),
+        ] {
+            let skill = fs::read_to_string(&path).unwrap();
+            for required in [
+                "workernel-setup",
+                "workernel setup gui",
+                "CoCo Setup.app",
+                "Touch ID",
+                "仅供 CLI 使用，绝不经 MCP 暴露",
+                "workernel cleanroom status",
+                "workernel cleanroom prune",
+                "workspace_home",
+                "~/Documents/CoCo",
+                "Cloud",
+                "Vault",
+                "Codesktop",
+                "Cleanroom",
+                "惰性",
+            ] {
+                assert!(skill.contains(required), "{host} skill missing {required}");
+            }
+            clean_assets.push((path.display().to_string(), skill));
+        }
+    }
+    for (label, text) in clean_assets {
+        let lower = text.to_ascii_lowercase();
+        for forbidden in [
+            forbidden_personal_prefix().to_ascii_lowercase(),
+            concat!("$HOME", "/Codesktop").to_ascii_lowercase(),
+            concat!("anth", "ropic").to_owned(),
+            concat!("clau", "de").to_owned(),
+        ] {
+            assert!(!lower.contains(&forbidden), "unclean asset: {label}");
+        }
+    }
+    sb.assert_absent_workspace_leaves(
+        &sb.default_workspace(),
+        &["Cloud", "Vault", "Codesktop", "Cleanroom"],
+    );
+}

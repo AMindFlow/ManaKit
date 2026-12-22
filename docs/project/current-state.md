@@ -1,5 +1,5 @@
 ---
-summary: 记录 ManaKit M0–M3 全部里程碑结项基线、零依赖 Rust CLI / Vault 引擎 / 双宿主适配包能力与验证入口。
+summary: 记录 ManaKit M3.5.2 基线、M4 Track 2 冷启动与 macOS 发布工作流及验证入口。
 read_when:
   - 了解 ManaKit 当前已交付的全部能力与安全边界结论
   - 查找当前仓库已确认的文档检查、Rust 构建、Vault 校验与适配器诊断命令入口
@@ -15,6 +15,17 @@ read_when:
 - **当前阶段**：`M0`–`M3.5.2` 已全部完成（零依赖 Rust `manakit` CLI、版本化规范包、双模 `00~99` Vault 引擎、防 Leader 自锁与严格 protojson 的 `manakit hook-guard`、AGY 原生插件包 / Codex `.codex/config.toml`、四层双速知识同步模板、统一工作空间 `workspace_home` 派生与去硬编码整改全部落地并通过验证）。
 - **默认分支**：`main`（遵循 GitHub Flow；特性开发在独立分支 / `git worktree` 中进行并经交叉审查后合入）。
 - **开源/源码可用协议**：`MIT + NO CLAUDE License (MITNC-1.0)`（`Cargo.toml` 已声明 `license-file = "LICENSE"` 且无 `license = ...`，零外部 crate 依赖）。
+
+## M4 Track 2 冷启动与发布
+
+- [冷启动入口](../../README.md)对接 WorKernel `COLD_START.md`、独立 CLI 安装与 `CoCo Setup.app` 配置；双宿主技能模板补充 GUI、Cleanroom 和统一工作区指引。
+- [macOS 发布工作流](../../.github/workflows/release.yml)构建 Apple Silicon / Intel 单二进制归档与 SHA256 清单，仅标签发布作业可写 Release；契约见 [MK-CLI-005](../specs/official/cli-core-migration.md#mk-cli-005-macos-冷启动与发布m4-track-2)。
+- 当前为本地实现，尚未执行 GitHub 标签发布、双架构下载启动或 WorKernel GUI 联调，不表示 M4 全部完成。
+
+## 默认知识库可读性
+
+- [MK-CLI-006](../specs/official/cli-core-migration.md#mk-cli-006-默认知识库可读性)：`context sync` 与 attach 默认同步已实现，支持云/私库隔离、Git worktree 排除、只读镜像及三宿主启动指引；AGY 增加常驻插件规则，doctor 校验活动库可读性。
+- 本地 fmt、Clippy、125 项测试及根目录 check 通过（0 errors / 0 warnings）。独立 GPT-6 Astra medium 动态复核通过；指定 AGY 跨模型审查因沙箱禁止日志写入及本地监听未能启动，门禁仍待完成。
 
 ## 阶段焦点
 

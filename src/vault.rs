@@ -336,7 +336,7 @@ pub(crate) fn resolved_path(path: &Path) -> Result<PathBuf, String> {
     Ok(resolved)
 }
 
-fn cloud_path(path: &Path) -> bool {
+pub(crate) fn cloud_path(path: &Path) -> bool {
     path.components().any(|part| {
         let part = part.as_os_str().to_string_lossy().to_ascii_lowercase();
         matches!(
@@ -387,7 +387,7 @@ fn check_dir_sync_markers(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_local_path(resolved: &Path) -> Result<(), String> {
+pub(crate) fn validate_local_path(resolved: &Path) -> Result<(), String> {
     let home = resolved_path(&home()?)?;
     let mut existing = None;
     for ancestor in resolved.ancestors() {
@@ -955,6 +955,80 @@ pub(crate) fn with_repo_parent<T>(
         let _ = (root, parent, action);
         Err("Safe adapter writes require macOS or Linux".into())
     }
+}
+
+// Read an optional regular single-link UTF-8 file by walking every directory
+// component and opening the leaf with O_NOFOLLOW (zero path-swap TOCTOU).
+pub(crate) fn read_file_nofollow(root: &Path, relative: &Path) -> Result<Option<String>, String> {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        use std::io::Read;
+        let _lock = CWD_LOCK.lock().map_err(|e| e.to_string())?;
+        let parts: Vec<&std::ffi::OsStr> = relative
+            .components()
+            .map(|c| match c {
+                Component::Normal(name) => Ok(name),
+                _ => Err("Relative read path must contain only normal components".to_string()),
+            })
+            .collect::<Result<_, _>>()?;
+        let Some((leaf, parents)) = parts.split_last() else {
+            return Ok(None);
+        };
+        let _cwd = CwdGuard(File::open(".").map_err(|e| e.to_string())?);
+        enter_root(root, true)?;
+        for part in parents {
+            let dir = match open_dir(Path::new(part)) {
+                Ok(dir) => dir,
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                    ) || e.raw_os_error() == Some(libc_eloop()) =>
+                {
+                    return Ok(None);
+                }
+                Err(e) => return Err(e.to_string()),
+            };
+            enter_dir(&dir)?;
+        }
+        let mut file = match OpenOptions::new()
+            .read(true)
+            .custom_flags(O_NOFOLLOW)
+            .open(Path::new(leaf))
+        {
+            Ok(file) => file,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                ) || e.raw_os_error() == Some(libc_eloop()) =>
+            {
+                return Ok(None);
+            }
+            Err(e) => return Err(e.to_string()),
+        };
+        let meta = file.metadata().map_err(|e| e.to_string())?;
+        if !meta.is_file() || meta.nlink() != 1 {
+            return Ok(None);
+        }
+        let mut buf = Vec::new();
+        file.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+        String::from_utf8(buf).map(Some).map_err(|e| e.to_string())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        let _ = (root, relative);
+        Err("Safe no-follow reads require macOS or Linux".into())
+    }
+}
+
+#[cfg(target_os = "macos")]
+const fn libc_eloop() -> i32 {
+    62
+}
+#[cfg(target_os = "linux")]
+const fn libc_eloop() -> i32 {
+    40
 }
 
 #[cfg(test)]
