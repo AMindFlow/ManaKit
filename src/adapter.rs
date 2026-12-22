@@ -123,6 +123,7 @@ fn repo(value: &str) -> Result<PathBuf> {
         if root == home
             || root.starts_with(home.join(".codex"))
             || root.starts_with(home.join(".agents"))
+            || root.starts_with(home.join(".gemini"))
         {
             return Err("Target must not be HOME or a global host configuration directory".into());
         }
@@ -351,7 +352,16 @@ fn hosts(host: &str) -> Result<&'static [&'static str]> {
 }
 fn destination(rel: &str) -> String {
     let (host, file) = rel.split_once('/').expect("embedded adapter host");
-    let base = if host == "codex" { ".codex" } else { ".agents" };
+    if host == "agy" {
+        if let Some(name) = file.strip_prefix("subagents/") {
+            return format!(".agents/agents/{name}");
+        }
+    }
+    let base = if host == "codex" {
+        ".codex"
+    } else {
+        ".agents/plugins/coco-workernel"
+    };
     let file = if file == "SKILL.md" {
         "skills/coco-workernel/SKILL.md".into()
     } else if let Some(name) = file.strip_prefix("subagents/") {
@@ -500,36 +510,99 @@ fn guard_command(command: &str, host: &str, root: &Path) -> Result<()> {
 fn json_file(text: &str) -> Result<Json> {
     parse(text.as_bytes()).map_err(|_| "Malformed JSON".into())
 }
+fn check_plugin_json(text: &str) -> Result<()> {
+    let value = json_file(text)?;
+    value
+        .object()
+        .map_err(|_| "Plugin manifest must be an object")?;
+    value
+        .text("name")
+        .map_err(|_| "Missing non-empty plugin name")?;
+    match value.get("disabled") {
+        None | Some(Json::Bool(false)) => Ok(()),
+        Some(Json::Bool(true)) => Err("Plugin is disabled".into()),
+        Some(_) => Err("Plugin disabled must be a boolean".into()),
+    }
+}
 fn check_hooks(text: &str, host: &str, root: &Path) -> Result<()> {
     let value = json_file(text)?;
-    let hooks = value.get("hooks").ok_or("Missing hooks object")?;
+    if host == "codex" {
+        return check_hook_events(
+            value.get("hooks").ok_or("Missing hooks object")?,
+            host,
+            root,
+        );
+    }
+    let named = value
+        .object()
+        .map_err(|_| "AGY hooks must be a named object")?;
+    if named.contains_key("hooks") {
+        return Err("AGY hooks must not contain a bare top-level hooks key".into());
+    }
+    if named.is_empty() {
+        return Err("Missing named AGY hook entry".into());
+    }
+    for (name, hooks) in named {
+        if name.trim().is_empty() {
+            return Err("Empty AGY hook name".into());
+        }
+        check_hook_events(hooks, host, root).map_err(|e| format!("{name}: {e}"))?;
+    }
+    Ok(())
+}
+fn check_hook_events(hooks: &Json, host: &str, root: &Path) -> Result<()> {
+    hooks.object().map_err(|_| "Hook entry must be an object")?;
+    if host == "agy" && !matches!(hooks.get("enabled"), None | Some(Json::Bool(true))) {
+        return Err("AGY hook enabled must be true when present".into());
+    }
     let events: &[&str] = if host == "codex" {
         &["PreToolUse", "SubagentStart", "SubagentStop"]
     } else {
         &["PreToolUse", "PostToolUse", "SessionStart", "Stop"]
     };
     for event in events {
-        let groups = hooks
+        let entries = hooks
             .get(event)
             .ok_or_else(|| format!("Missing {event}"))?
             .array()
-            .map_err(str::to_string)?;
+            .map_err(|_| format!("{event} must be an array"))?;
         let mut wired = false;
-        for group in groups {
-            if group.text("matcher").ok() != Some("*") {
-                continue;
-            }
-            for hook in group
-                .get("hooks")
-                .ok_or("Missing command hooks")?
-                .array()
-                .map_err(str::to_string)?
-            {
+        for entry in entries {
+            let handlers = if host == "agy" && matches!(*event, "SessionStart" | "Stop") {
+                if entry.get("matcher").is_some() || entry.get("hooks").is_some() {
+                    return Err(format!(
+                        "{event} requires flat command handlers without matcher/hooks"
+                    ));
+                }
+                if entry.text("type").ok() != Some("command") {
+                    return Err(format!("{event} requires command handlers"));
+                }
+                std::slice::from_ref(entry)
+            } else {
+                if entry.text("matcher").ok() != Some("*") {
+                    if host == "agy" {
+                        return Err(format!("{event} requires grouped matcher: *"));
+                    }
+                    continue;
+                }
+                entry
+                    .get("hooks")
+                    .ok_or_else(|| format!("{event}: missing command hooks"))?
+                    .array()
+                    .map_err(|_| format!("{event}: hooks must be an array"))?
+            };
+            let mut entry_wired = false;
+            for hook in handlers {
                 if hook.text("type").ok() == Some("command") {
-                    guard_command(hook.text("command").map_err(str::to_string)?, host, root)?;
-                    wired = true;
+                    guard_command(hook.text("command").map_err(str::to_string)?, host, root)
+                        .map_err(|e| format!("{event}: {e}"))?;
+                    entry_wired = true;
                 }
             }
+            if host == "agy" && !entry_wired {
+                return Err(format!("{event} entry is not wired to hook-guard"));
+            }
+            wired |= entry_wired;
         }
         if !wired {
             return Err(format!("{event} is not wired to hook-guard"));
@@ -611,7 +684,9 @@ fn doctor(opts: &BTreeMap<&str, &str>, out: &mut impl Write) -> Result<i32> {
             if text.trim().is_empty() {
                 return Err("Empty file".into());
             }
-            if rel.ends_with("hooks.json") {
+            if rel.ends_with("plugin.json") {
+                check_plugin_json(text)
+            } else if rel.ends_with("hooks.json") {
                 check_hooks(text, host, &root)
             } else if rel.ends_with("mcp_config.json") {
                 check_mcp_json(text, &root)

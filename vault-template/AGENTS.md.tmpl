@@ -47,10 +47,15 @@ awk '{ sub(/\r$/, "") } NR==1 && $0 != "---" { exit } NR<=20 { print } NR>1 && $
 - **晋升与废弃闭环**：提案位于 `proposals/` 或 `inbox/` 即代表待审（不设 `status`）；人类在 [Dashboard.md](Dashboard.md) 审核合入正式区、拒绝或替代后**直接删除提案**，并将被替换的上一版正式文档移入 `90 - 📦 Archive/`。`wiki/specs/` 采用 `spike | official | superseded` 三态（对齐 `ManaKit`）；`wiki/adr/` 采用 `accepted | superseded | deprecated` 三态。
 - **严格冲突优先级**：`WorKernel 非妥协安全与隐私红线 > 当前会话用户明确指令 > 权威规格契约 & 项目 wiki/adr > 10 - 🧠 Global 个人偏好 > ManaKit 通用默认底座`。发现实质矛盾先报告并请人类裁决，不静默择一。
 
-## 5. 双模写入纪律与结构体检
+## 5. 双速知识同步律、双模写入纪律与结构体检
+- **即时同步项（出现当轮立即落盘，严禁拖到会话末尾被上下文压缩吞噬）**：
+  1. 人类偏好与纠正 -> 当轮投递至 `00 - 📪 Inbox/proposals/<slug>.md`（`LOCAL_ONLY` 项目硬阻断写入云端全局 `proposals/`）；
+  2. 已验证踩坑与关键架构权衡 -> 当轮投递至 `20 - 🚀 Projects/<proj>/inbox/<slug>.md`（目标 `wiki/pitfalls.md` 或 `wiki/adr/`）；
+  3. 规格与规范更改 -> 当轮更新权威源并在交付报告附带《四类即时知识同步回执》（无新增显式标 `none`）。
+- **延后同步项（仅在转手交接、跨设备切换、会话收尾或里程碑切换时更新）**：`handoffs/CURRENT.md`、`docs/.agent/handoff.md` 与总体缓更新概览文档。
 - 裸 Harness 模式下：仅允许更新当前项目 `handoffs/CURRENT.md`，以及在 `00 - 📪 Inbox/proposals/` 或 `20 - 🚀 Projects/<proj>/inbox/` 新建 `<slug>.md` 提案；严禁手改任何项目的 `_workernel/`、`wiki/` 或 `10 - 🧠 Global/`。
-- `CoCo-WorKernel` 模式下：`_workernel/` 与 `handoffs/CURRENT.md` 均由 `workerneld` 在 `checkpoint.sync` 时原子写入与单向派生；提案通过受控接口经脱敏与 Frontmatter 校验后以 `RENAME_EXCL` 新建。
-- 体检命令：`python3 check_vault.py --strict`（`ManaKit` M2 落地后等价于 `manakit vault check`）。
+- `CoCo-WorKernel` 模式下：`_workernel/` 与 `handoffs/CURRENT.md` 均由 `workerneld` 在 `checkpoint.sync` 时原子写入与单向派生；提案须经 `vault.propose` 受控接口校验 `<=20` 行 Frontmatter、拦截密钥与 `holdout` 泄露后以 `RENAME_EXCL` 原子新建。
+- 体检命令：`manakit vault check --strict`（等价于参考脚本 `python3 check_vault.py --strict`）。
 
 ## 6. 隐私分流红线（`PRIVACY_TIER: LOCAL_ONLY`）
 - 若项目声明 `privacy_tier: LOCAL_ONLY`，**严禁向本云同步 Vault 写入、投影或投递任何信息**。

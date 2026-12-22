@@ -10,4 +10,17 @@ Leader 经 WorKernel MCP 调度 Track-A 测试与判据、Track-B 业务、Track
 全部三轨默认使用 `workernel_managed`；Track-A 始终强制此模式。
 不得直接写入 `_workernel/`，不得读取其他轨道的 transcript 或隐蔽测试。
 安装文件不代表宿主运行期隔离已获准入；`native_tamed_admitted` 保持 false。
-使用本仓库 `.agents/mcp_config.json` 注册 stdio MCP 服务。
+在目标仓库启动 AGY，原生插件发现路径 `.agents/plugins/coco-workernel/` 自动加载 MCP、Hooks 与技能。
+
+## Two-Speed Knowledge Sync（双速知识同步）
+
+以下四类知识在出现当轮即时同步：
+- 人类偏好与纠正：通过 `vault.propose` 受控提案通道提交至 `00 - 📪 Inbox/proposals/`。
+- 已验证踩坑与架构权衡：通过 `vault.propose` 提交至 `20 - 🚀 Projects/<slug>/inbox/`。
+- 规格变更：同步至 `specs_authority` 指定的权威源。
+- 规范与工作流变更：同步至 `AGENTS.md` / `docs/workflow/`；跨项目个人通用规范通过 `vault.propose` 提报全局 `proposals/`。
+
+`LOCAL_ONLY` 禁止写入云端全局 `proposals/`，提案仅进入本地私有 Vault 的受控通道。
+`docs/.agent/handoff.md`、`handoffs/CURRENT.md`、`docs/project/current-state.md` 与 `docs/project/overview.md` 属于延后同步项，
+仅在转手交接、跨设备切换、会话收尾或里程碑切换时更新；日常单会话编码无需每轮刷新。
+交付报告必须附带《四类即时知识同步回执》，逐项列明上述四类同步结果；无新增的类别显式填写 `none`。

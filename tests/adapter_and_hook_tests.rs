@@ -2716,17 +2716,18 @@ fn attach_rejects_symlink_manakit_toml_and_symlink_repo_target() {
 
 const CODEX_ADAPTER_FILES: &[&str] = &[
     ".codex/hooks.json",
-    ".codex/coco-workernel.toml",
+    ".codex/config.toml",
     ".codex/skills/coco-workernel/SKILL.md",
 ];
 
 const AGY_ADAPTER_FILES: &[&str] = &[
-    ".agents/hooks.json",
-    ".agents/mcp_config.json",
+    ".agents/plugins/coco-workernel/plugin.json",
+    ".agents/plugins/coco-workernel/hooks.json",
+    ".agents/plugins/coco-workernel/mcp_config.json",
+    ".agents/plugins/coco-workernel/skills/coco-workernel/SKILL.md",
     ".agents/agents/track-a-oracle.md",
     ".agents/agents/track-b-business.md",
     ".agents/agents/track-c-cicd.md",
-    ".agents/skills/coco-workernel/SKILL.md",
 ];
 
 #[test]
@@ -2752,7 +2753,7 @@ fn adapter_install_all_writes_complete_valid_mitnc_clean_assets_without_touching
     ])
     .assert_success("manakit adapter install --host all");
 
-    // Verify all 9 expected files exist, are non-empty, MITNC-1.0 clean, and have no unresolved placeholders.
+    // Verify all expected adapter files exist, are non-empty, MITNC-1.0 clean, and have no unresolved placeholders.
     for rel in CODEX_ADAPTER_FILES.iter().chain(AGY_ADAPTER_FILES.iter()) {
         let full = repo.join(rel);
         assert!(
@@ -2804,14 +2805,29 @@ fn adapter_install_all_writes_complete_valid_mitnc_clean_assets_without_touching
         );
     }
 
-    let codex_toml_text = fs::read_to_string(repo.join(".codex/coco-workernel.toml")).unwrap();
+    let codex_toml_text = fs::read_to_string(repo.join(".codex/config.toml")).unwrap();
     assert!(
         codex_toml_text.contains("workernel-mcp"),
-        ".codex/coco-workernel.toml must reference workernel-mcp:\n{codex_toml_text}"
+        ".codex/config.toml must reference workernel-mcp:\n{codex_toml_text}"
     );
 
-    let agy_hooks_text = fs::read_to_string(repo.join(".agents/hooks.json")).unwrap();
-    let _ = JsonParser::parse(&agy_hooks_text).expect(".agents/hooks.json must be valid JSON");
+    let agy_plugin_text =
+        fs::read_to_string(repo.join(".agents/plugins/coco-workernel/plugin.json")).unwrap();
+    let agy_plugin_json = JsonParser::parse(&agy_plugin_text)
+        .expect(".agents/plugins/coco-workernel/plugin.json must be valid JSON");
+    assert_eq!(
+        agy_plugin_json
+            .as_object()
+            .and_then(|m| m.get("name"))
+            .and_then(JsonVal::as_str),
+        Some("coco-workernel"),
+        ".agents/plugins/coco-workernel/plugin.json must set name == \"coco-workernel\":\n{agy_plugin_text}"
+    );
+
+    let agy_hooks_text =
+        fs::read_to_string(repo.join(".agents/plugins/coco-workernel/hooks.json")).unwrap();
+    let _ = JsonParser::parse(&agy_hooks_text)
+        .expect(".agents/plugins/coco-workernel/hooks.json must be valid JSON");
     for needle in [
         "PreToolUse",
         "PostToolUse",
@@ -2822,22 +2838,23 @@ fn adapter_install_all_writes_complete_valid_mitnc_clean_assets_without_touching
     ] {
         assert!(
             agy_hooks_text.contains(needle),
-            ".agents/hooks.json missing `{needle}`:\n{agy_hooks_text}"
+            ".agents/plugins/coco-workernel/hooks.json missing `{needle}`:\n{agy_hooks_text}"
         );
     }
 
-    let agy_mcp_text = fs::read_to_string(repo.join(".agents/mcp_config.json")).unwrap();
-    let agy_mcp_json =
-        JsonParser::parse(&agy_mcp_text).expect(".agents/mcp_config.json must be valid JSON");
+    let agy_mcp_text =
+        fs::read_to_string(repo.join(".agents/plugins/coco-workernel/mcp_config.json")).unwrap();
+    let agy_mcp_json = JsonParser::parse(&agy_mcp_text)
+        .expect(".agents/plugins/coco-workernel/mcp_config.json must be valid JSON");
     assert!(
         agy_mcp_json
             .as_object()
             .is_some_and(|m| m.contains_key("mcpServers")),
-        ".agents/mcp_config.json must contain `mcpServers`:\n{agy_mcp_text}"
+        ".agents/plugins/coco-workernel/mcp_config.json must contain `mcpServers`:\n{agy_mcp_text}"
     );
     assert!(
         agy_mcp_text.contains("workernel-mcp"),
-        ".agents/mcp_config.json must reference workernel-mcp:\n{agy_mcp_text}"
+        ".agents/plugins/coco-workernel/mcp_config.json must reference workernel-mcp:\n{agy_mcp_text}"
     );
 
     let track_a_md = fs::read_to_string(repo.join(".agents/agents/track-a-oracle.md")).unwrap();
@@ -2891,22 +2908,22 @@ fn adapter_install_all_writes_complete_valid_mitnc_clean_assets_without_touching
         ".codex/hooks.json must embed custom --manakit-bin"
     );
     assert!(
-        fs::read_to_string(repo2.join(".agents/hooks.json"))
+        fs::read_to_string(repo2.join(".agents/plugins/coco-workernel/hooks.json"))
             .unwrap()
             .contains(custom_manakit_s.as_ref()),
-        ".agents/hooks.json must embed custom --manakit-bin"
+        ".agents/plugins/coco-workernel/hooks.json must embed custom --manakit-bin"
     );
     assert!(
-        fs::read_to_string(repo2.join(".codex/coco-workernel.toml"))
+        fs::read_to_string(repo2.join(".codex/config.toml"))
             .unwrap()
             .contains(custom_mcp_s.as_ref()),
-        ".codex/coco-workernel.toml must embed custom --workernel-mcp-bin"
+        ".codex/config.toml must embed custom --workernel-mcp-bin"
     );
     assert!(
-        fs::read_to_string(repo2.join(".agents/mcp_config.json"))
+        fs::read_to_string(repo2.join(".agents/plugins/coco-workernel/mcp_config.json"))
             .unwrap()
             .contains(custom_mcp_s.as_ref()),
-        ".agents/mcp_config.json must embed custom --workernel-mcp-bin"
+        ".agents/plugins/coco-workernel/mcp_config.json must embed custom --workernel-mcp-bin"
     );
     assert!(
         !sb2.home.join(".codex").exists(),
@@ -2977,7 +2994,8 @@ fn adapter_install_idempotent_repeat_conflict_protection_and_force_override() {
     .assert_success("initial adapter install");
 
     let canonical_codex_hooks = fs::read_to_string(repo.join(".codex/hooks.json")).unwrap();
-    let canonical_agy_mcp = fs::read_to_string(repo.join(".agents/mcp_config.json")).unwrap();
+    let canonical_agy_mcp =
+        fs::read_to_string(repo.join(".agents/plugins/coco-workernel/mcp_config.json")).unwrap();
 
     // 2. Idempotent repeat install without --force MUST succeed.
     sb.run_manakit([
@@ -3025,9 +3043,12 @@ fn adapter_install_idempotent_repeat_conflict_protection_and_force_override() {
         canonical_codex_hooks
     );
 
-    // 5. Same conflict check on .agents/mcp_config.json.
+    // 5. Same conflict check on .agents/plugins/coco-workernel/mcp_config.json.
     let manual_agy = "{\"manual_mcp\":true}\n";
-    write_file(&repo.join(".agents/mcp_config.json"), manual_agy);
+    write_file(
+        &repo.join(".agents/plugins/coco-workernel/mcp_config.json"),
+        manual_agy,
+    );
 
     sb.run_manakit([
         OsStr::new("adapter"),
@@ -3037,9 +3058,11 @@ fn adapter_install_idempotent_repeat_conflict_protection_and_force_override() {
         OsStr::new("--target"),
         repo.as_os_str(),
     ])
-    .assert_failure("conflicting .agents/mcp_config.json must fail without --force");
+    .assert_failure(
+        "conflicting .agents/plugins/coco-workernel/mcp_config.json must fail without --force",
+    );
     assert_eq!(
-        fs::read_to_string(repo.join(".agents/mcp_config.json")).unwrap(),
+        fs::read_to_string(repo.join(".agents/plugins/coco-workernel/mcp_config.json")).unwrap(),
         manual_agy
     );
 
@@ -3054,7 +3077,7 @@ fn adapter_install_idempotent_repeat_conflict_protection_and_force_override() {
     ])
     .assert_success("adapter install --host agy --force");
     assert_eq!(
-        fs::read_to_string(repo.join(".agents/mcp_config.json")).unwrap(),
+        fs::read_to_string(repo.join(".agents/plugins/coco-workernel/mcp_config.json")).unwrap(),
         canonical_agy_mcp
     );
 }
@@ -3313,9 +3336,9 @@ fn adapter_doctor_fails_on_missing_malformed_or_unwired_hooks_both_hosts() {
             Fault::Delete(".codex/hooks.json"),
         ),
         (
-            "missing .agents/hooks.json",
+            "missing .agents/plugins/coco-workernel/hooks.json",
             "all",
-            Fault::Delete(".agents/hooks.json"),
+            Fault::Delete(".agents/plugins/coco-workernel/hooks.json"),
         ),
         (
             "malformed .codex/hooks.json",
@@ -3323,9 +3346,12 @@ fn adapter_doctor_fails_on_missing_malformed_or_unwired_hooks_both_hosts() {
             Fault::Overwrite(".codex/hooks.json", "{malformed json"),
         ),
         (
-            "malformed .agents/hooks.json",
+            "malformed .agents/plugins/coco-workernel/hooks.json",
             "agy",
-            Fault::Overwrite(".agents/hooks.json", "{malformed json"),
+            Fault::Overwrite(
+                ".agents/plugins/coco-workernel/hooks.json",
+                "{malformed json",
+            ),
         ),
         (
             "codex hooks.json missing hook-guard",
@@ -3339,14 +3365,17 @@ fn adapter_doctor_fails_on_missing_malformed_or_unwired_hooks_both_hosts() {
             "agy hooks.json missing hook-guard",
             "agy",
             Fault::Overwrite(
-                ".agents/hooks.json",
+                ".agents/plugins/coco-workernel/hooks.json",
                 r#"{"noop":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"echo noop"}]}]}}"#,
             ),
         ),
         (
-            "malformed .agents/mcp_config.json",
+            "malformed .agents/plugins/coco-workernel/mcp_config.json",
             "agy",
-            Fault::Overwrite(".agents/mcp_config.json", "{broken mcp json"),
+            Fault::Overwrite(
+                ".agents/plugins/coco-workernel/mcp_config.json",
+                "{broken mcp json",
+            ),
         ),
     ];
 
@@ -3511,21 +3540,112 @@ fn cross_review_lifecycle_events_use_host_schemas_and_binding_checks() {
                     let json = JsonParser::parse(res.stdout.trim()).unwrap();
                     let obj = json.as_object().unwrap();
                     if let Some(reason) = reason {
-                        assert_eq!(obj.len(), 2, "{}", res.stdout);
-                        assert_eq!(
-                            obj["decision"].as_str(),
-                            Some(if matches!(host, HookHost::Codex) {
-                                "block"
-                            } else {
-                                "deny"
-                            })
-                        );
-                        assert!(obj["reason"].as_str().unwrap().starts_with(reason));
-                    } else {
-                        assert_eq!(obj.len(), 1, "{}", res.stdout);
                         match host {
-                            HookHost::Codex => assert_eq!(obj["continue"].as_bool(), Some(true)),
-                            HookHost::Agy => assert_eq!(obj["decision"].as_str(), Some("allow")),
+                            HookHost::Codex => {
+                                assert_eq!(obj.len(), 2, "{}", res.stdout);
+                                assert_eq!(obj["decision"].as_str(), Some("block"));
+                                assert!(obj["reason"].as_str().unwrap().starts_with(reason));
+                            }
+                            HookHost::Agy => match *name {
+                                "SessionStart" => {
+                                    assert_eq!(obj.len(), 1, "{}", res.stdout);
+                                    assert!(!obj.contains_key("decision"), "{}", res.stdout);
+                                    assert!(!obj.contains_key("reason"), "{}", res.stdout);
+                                    let steps = obj
+                                        .get("injectSteps")
+                                        .and_then(JsonVal::as_array)
+                                        .unwrap_or_else(|| {
+                                            panic!(
+                                                "AGY SessionStart violation must emit injectSteps: {}",
+                                                res.stdout
+                                            )
+                                        });
+                                    assert!(!steps.is_empty(), "{}", res.stdout);
+                                    let msg = steps[0]
+                                        .as_object()
+                                        .and_then(|s| s.get("errorMessage"))
+                                        .and_then(JsonVal::as_object)
+                                        .and_then(|e| e.get("userMessage"))
+                                        .and_then(JsonVal::as_str)
+                                        .unwrap_or_else(|| {
+                                            panic!(
+                                                "AGY SessionStart injectSteps[0] missing errorMessage.userMessage: {}",
+                                                res.stdout
+                                            )
+                                        });
+                                    assert!(
+                                        msg.contains(reason),
+                                        "expected userMessage to contain `{reason}`, got `{msg}`"
+                                    );
+                                }
+                                "PostToolUse" => {
+                                    assert_eq!(obj.len(), 1, "{}", res.stdout);
+                                    assert!(!obj.contains_key("decision"), "{}", res.stdout);
+                                    assert!(!obj.contains_key("reason"), "{}", res.stdout);
+                                    let overwritten = obj
+                                        .get("overwriteResult")
+                                        .and_then(JsonVal::as_str)
+                                        .unwrap_or_else(|| {
+                                            panic!(
+                                                "AGY PostToolUse violation must emit overwriteResult: {}",
+                                                res.stdout
+                                            )
+                                        });
+                                    assert!(
+                                        overwritten.contains(reason),
+                                        "expected overwriteResult to contain `{reason}`, got `{overwritten}`"
+                                    );
+                                }
+                                "Stop" => {
+                                    assert_eq!(obj.len(), 2, "{}", res.stdout);
+                                    assert_eq!(
+                                        obj.get("decision").and_then(JsonVal::as_str),
+                                        Some("continue"),
+                                        "AGY Stop violation must emit decision == \"continue\": {}",
+                                        res.stdout
+                                    );
+                                    let got = obj
+                                        .get("reason")
+                                        .and_then(JsonVal::as_str)
+                                        .unwrap_or_else(|| {
+                                            panic!(
+                                                "AGY Stop violation missing reason: {}",
+                                                res.stdout
+                                            )
+                                        });
+                                    assert!(
+                                        got.contains(reason),
+                                        "expected Stop reason to contain `{reason}`, got `{got}`"
+                                    );
+                                }
+                                other => panic!("unexpected AGY lifecycle event {other}"),
+                            },
+                        }
+                    } else {
+                        match host {
+                            HookHost::Codex => {
+                                assert_eq!(obj.len(), 1, "{}", res.stdout);
+                                assert_eq!(obj["continue"].as_bool(), Some(true));
+                            }
+                            HookHost::Agy => match *name {
+                                "SessionStart" | "PostToolUse" => {
+                                    assert!(
+                                        obj.is_empty(),
+                                        "AGY {name} allow must emit empty object {{}}, got {}",
+                                        res.stdout
+                                    );
+                                }
+                                "Stop" => {
+                                    assert_eq!(obj.len(), 1, "{}", res.stdout);
+                                    assert_eq!(
+                                        obj.get("decision").and_then(JsonVal::as_str),
+                                        Some("allow"),
+                                        "{}",
+                                        res.stdout
+                                    );
+                                }
+                                other => panic!("unexpected AGY lifecycle event {other}"),
+                            },
                         }
                     }
                 }
