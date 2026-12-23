@@ -365,12 +365,6 @@ pub(crate) fn cloud_path(path: &Path) -> bool {
     })
 }
 
-fn forbidden_private_path(path: &Path, forbidden: &Path) -> bool {
-    let path = PathBuf::from(path.to_string_lossy().to_lowercase());
-    let forbidden = PathBuf::from(forbidden.to_string_lossy().to_lowercase());
-    path.starts_with(forbidden)
-}
-
 fn check_dir_sync_markers(dir: &Path) -> Result<(), String> {
     for marker in SYNC_MARKERS {
         match fs::symlink_metadata(dir.join(marker)) {
@@ -498,13 +492,6 @@ pub(crate) fn validate_private_vault(
 ) -> Result<PathBuf, String> {
     let resolved = resolved_path(requested)?;
     let normalized = normalize_no_parent_creation(requested)?;
-    let forbidden = home()?.join("Vault-Local-Private");
-    let resolved_forbidden = resolved_path(&home()?)?.join("Vault-Local-Private");
-    if forbidden_private_path(&normalized, &forbidden)
-        || forbidden_private_path(&resolved, &resolved_forbidden)
-    {
-        return Err("--private-vault must not use ~/Vault-Local-Private".into());
-    }
     for cloud in std::iter::once(main_vault).chain(configured_cloud_vault) {
         if path_inside_or_equal(&resolved, cloud)? || path_inside_or_equal(cloud, &resolved)? {
             return Err(

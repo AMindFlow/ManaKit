@@ -5,7 +5,7 @@
 ## MK-VAULT-001 双模 `00~99` 初始化、增量无损升级与按需惰性隐私库
 
 - **要求** 提供 `manakit vault init` 子命令：
-  1. 支持 `--workspace-home <PATH>`、`--vault <PATH>`（主知识库根）、`--private-vault <PATH>`（本机非云同步隐私库根，默认 `<workspace_home>/Vault`，严禁使用 `~/Vault-Local-Private`）、`--new-project <slug>`、`--new-private-project <slug>`、`--code-path <PATH>`、`--force`。
+  1. 支持 `--workspace-home <PATH>`、`--vault <PATH>`（主知识库根）、`--private-vault <PATH>`（本机非云同步隐私库根，默认 `<workspace_home>/Vault`）、`--new-project <slug>`、`--new-private-project <slug>`、`--code-path <PATH>`、`--force`。
   2. 常规初始化（不传 `--new-private-project`）与 `--new-project <slug>`（`cloud-ok`）在 `--vault` 下幂等渲染 `00 - 📪 Inbox`、`10 - 🧠 Global`、`20 - 🚀 Projects`（含 `_template`）、`90 - 📦 Archive`、`99 - 📎 Attachments`、`AGENTS.md` 与 `Dashboard.md`；**默认严禁覆盖已存在文件**（存量 `10 - 🧠 Global` 与既有项目笔记 100% 零覆写），且**绝不在磁盘预建 `--private-vault` 目录**。
   3. 仅当显式传入 `--new-private-project <slug>` 时，才按需惰性初始化 `--private-vault`（强制校验该路径与实际主库、配置主库均无相等或父子重叠（macOS 忽略大小写），且不位于云同步挂载目录，如 `Google Drive` / `CloudStorage` / `Mobile Documents`），并在其下生成同构 `20 - 🚀 Projects/<slug>/`（`privacy_tier: LOCAL_ONLY`）。
   4. 仓库内 `vault-template/` 嵌入式 Markdown 文件以 `.tmpl` 后缀存放（由 `build.rs` 剥离 `.tmpl`），确保仓库自身通过裸 `managit check` / `manakit check`。
@@ -19,7 +19,7 @@
   1. 工作区优先级：`--workspace-home` > 非空 `COCO_WORKSPACE_HOME` > 配置 `workspace_home` > `$HOME/Documents/CoCo`。
   2. 主库、隐私库、代码目录、隔离目录分别派生为 `Cloud`、`Vault`、`Codesktop`、`Cleanroom`。当有效工作区与存储工作区不同，配置字段等于旧工作区默认子目录时重新派生；其他显式自定义路径保留。
   3. `vault init` 主库优先级：`--vault` > 所在仓 `manakit.toml` 绑定（相对路径按项目根解析）> `config.json` `vault_path` > `<workspace_home>/Cloud`；显式 `--private-vault` 优先于解析值；项目创建省略 `--code-path` 时取 `<codesktop_dir>/<slug>`。模板使用 `{{CODE_PATH}}` 渲染项目代码路径（`handoffs/CURRENT.md` 的 `cd` 命令按 POSIX 单引号安全转义），无个人主目录硬编码。
-  4. 解析配置绝不建目录，并拒绝未规范化 `..` 穿越创建缺失或禁用路径以及含控制字符的路径；常规初始化只创建选定主库，`LOCAL_ONLY` 才创建隐私库。不预建 `Codesktop`、`Cleanroom`，指定其他主库时不额外建默认 `Cloud`。拒绝旧隐私目录（原始与解析路径忽略大小写）、云同步路径/标记和非本地挂载；`attach`/`doctor` 同步校验 `LOCAL_ONLY` 仓库不得落于活动主库或配置主库之内。
+  4. 解析配置绝不建目录，并拒绝未规范化 `..` 穿越创建缺失或禁用路径以及含控制字符的路径；常规初始化只创建选定主库，`LOCAL_ONLY` 才创建隐私库。不预建 `Codesktop`、`Cleanroom`，指定其他主库时不额外建默认 `Cloud`。拒绝云同步路径/标记和非本地挂载；`attach`/`doctor` 同步校验 `LOCAL_ONLY` 仓库不得落于活动主库或配置主库之内。
 - **验收** `tests/directory_governance_tests.rs` 在临时 HOME/COCO_HOME 中覆盖优先级、动态重算、自定义路径保留、无效配置、模板渲染、严格校验、隐私重叠拒绝及惰性创建；静态扫描 `src/`、`vault-template/`、`project-template/`、`adapters/`、`conventions/`、`tests/` 禁止个人绝对路径。
 
 ## MK-VAULT-002 分层 Frontmatter、双链/相对链、三跳披露与零孤儿静态校验

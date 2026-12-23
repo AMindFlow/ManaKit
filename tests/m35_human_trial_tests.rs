@@ -7,8 +7,7 @@
 //!
 //! Pure Rust `std` only (zero external crates). Strict MITNC-1.0 compliance.
 //! Every test runs inside an isolated `/tmp/manakit-m35-test-*` sandbox with
-//! overridden `HOME` and `COCO_HOME` and verifies neither `~/Documents/CoCo/Vault`
-//! nor `~/Vault-Local-Private` is created.
+//! overridden `HOME` and `COCO_HOME` and verifies `~/Documents/CoCo/Vault` is not pre-created.
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
@@ -73,10 +72,6 @@ impl TestSandbox {
 
     fn default_private_vault(&self) -> PathBuf {
         self.home.join("Documents").join("CoCo").join("Vault")
-    }
-
-    fn legacy_forbidden_private_vault(&self) -> PathBuf {
-        self.home.join("Vault-Local-Private")
     }
 
     fn manakit_cmd(&self) -> Command {
@@ -160,16 +155,11 @@ impl TestSandbox {
         run_command_with_stdin(cmd, stdin_data.as_bytes())
     }
 
-    fn assert_no_lazy_or_legacy_private_vault(&self) {
+    fn assert_no_lazy_private_vault(&self) {
         assert!(
             !self.default_private_vault().exists(),
             "lazy local_private_vault_path must NOT be pre-created at {}",
             self.default_private_vault().display()
-        );
-        assert!(
-            !self.legacy_forbidden_private_vault().exists(),
-            "deprecated ~/Vault-Local-Private must NEVER be created at {}",
-            self.legacy_forbidden_private_vault().display()
         );
     }
 
@@ -1513,7 +1503,7 @@ fn m35_agy_native_plugin_bundle_layout_hooks_schema_and_no_legacy_duplicates() {
 
     sb.run_manakit([OsStr::new("check"), OsStr::new("--root"), repo.as_os_str()])
         .assert_success("manakit check after AGY plugin install");
-    sb.assert_no_lazy_or_legacy_private_vault();
+    sb.assert_no_lazy_private_vault();
 }
 
 #[test]
@@ -1560,7 +1550,7 @@ fn m35_agy_adapter_doctor_validates_plugin_manifest_hooks_shape_and_mcp_command(
         agy_obj.get("track_a_mode").and_then(JsonVal::as_str),
         Some("workernel_managed")
     );
-    sb.assert_no_lazy_or_legacy_private_vault();
+    sb.assert_no_lazy_private_vault();
 
     // 2. Structural degradation failure scenarios.
     let hook_cmd = format!("{} hook-guard --host agy", MANAKIT_BIN);
@@ -1727,7 +1717,7 @@ fn m35_agy_adapter_doctor_validates_plugin_manifest_hooks_shape_and_mcp_command(
             )
         });
         assert!(err_json.as_object().is_some());
-        sb_case.assert_no_lazy_or_legacy_private_vault();
+        sb_case.assert_no_lazy_private_vault();
     }
 }
 
@@ -1922,10 +1912,10 @@ fn m35_codex_project_config_layout_conflict_protection_and_doctor() {
             .expect("valid JSON on codex doctor failure")
             .as_object()
             .is_some());
-        sb_f.assert_no_lazy_or_legacy_private_vault();
+        sb_f.assert_no_lazy_private_vault();
     }
 
-    sb.assert_no_lazy_or_legacy_private_vault();
+    sb.assert_no_lazy_private_vault();
 }
 
 // ============================================================================
@@ -2190,7 +2180,7 @@ fn m35_agy_strict_protojson_outputs_for_all_four_events_canonical_and_camel_case
         "camelCase PreToolUse holdout deny",
     );
 
-    sb.assert_no_lazy_or_legacy_private_vault();
+    sb.assert_no_lazy_private_vault();
 }
 
 // ============================================================================
@@ -2718,7 +2708,7 @@ fn m35_leader_main_session_non_lockout_without_state_file_both_hosts() {
         );
     }
 
-    sb.assert_no_lazy_or_legacy_private_vault();
+    sb.assert_no_lazy_private_vault();
 }
 
 #[test]
@@ -3149,8 +3139,8 @@ fn m35_default_state_file_leader_vs_bound_worker_vs_unbound_subagent_both_hosts(
         "unset COCO_HOME falls back to $HOME/.agents/.coco/workernel/hook-state.json",
     );
 
-    sb.assert_no_lazy_or_legacy_private_vault();
-    sb_home_fallback.assert_no_lazy_or_legacy_private_vault();
+    sb.assert_no_lazy_private_vault();
+    sb_home_fallback.assert_no_lazy_private_vault();
 }
 
 #[test]
@@ -3325,7 +3315,7 @@ fn m35_explicit_and_corrupt_state_file_always_fail_closed_invalid_state() {
         "AGY Stop on corrupt explicit state",
     );
 
-    sb.assert_no_lazy_or_legacy_private_vault();
+    sb.assert_no_lazy_private_vault();
 }
 
 // ============================================================================
@@ -3453,7 +3443,7 @@ fn m35_init_zh_and_en_embed_two_speed_sync_and_pass_manakit_check_zero_warnings(
         );
     }
 
-    sb.assert_no_lazy_or_legacy_private_vault();
+    sb.assert_no_lazy_private_vault();
 }
 
 #[test]
@@ -3498,7 +3488,7 @@ fn m35_vault_init_embeds_two_speed_sync_vault_propose_local_only_and_passes_stri
         check_res.combined()
     );
 
-    sb.assert_no_lazy_or_legacy_private_vault();
+    sb.assert_no_lazy_private_vault();
 }
 
 #[test]
@@ -3600,5 +3590,5 @@ fn m35_adapter_skills_and_conventions_sdd_embed_two_speed_sync_and_vault_propose
         "conventions sdd.md must document LOCAL_ONLY proposal guardrail:\n{sdd_text}"
     );
 
-    sb.assert_no_lazy_or_legacy_private_vault();
+    sb.assert_no_lazy_private_vault();
 }

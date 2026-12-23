@@ -71,10 +71,6 @@ impl TestSandbox {
         self.home.join("Documents").join("CoCo").join("Vault")
     }
 
-    fn legacy_forbidden_private_vault(&self) -> PathBuf {
-        self.home.join("Vault-Local-Private")
-    }
-
     fn manakit_cmd(&self) -> Command {
         let mut cmd = Command::new(MANAKIT_BIN);
         cmd.env("HOME", &self.home)
@@ -370,10 +366,6 @@ fn vault_init_fresh_creates_canonical_structure_without_private_vault_or_tmpl() 
         "fresh vault init must NOT pre-create default private vault {}",
         sb.default_private_vault().display()
     );
-    assert!(
-        !sb.legacy_forbidden_private_vault().exists(),
-        "fresh vault init must NEVER create ~/Vault-Local-Private"
-    );
 
     // Explicit --private-vault without --new-private-project must also remain uncreated.
     let vault2 = sb.path("vault-explicit-priv");
@@ -393,7 +385,6 @@ fn vault_init_fresh_creates_canonical_structure_without_private_vault_or_tmpl() 
         "explicit --private-vault must NOT be created unless --new-private-project is passed"
     );
     assert!(!sb.default_private_vault().exists());
-    assert!(!sb.legacy_forbidden_private_vault().exists());
 }
 
 #[test]
@@ -598,7 +589,6 @@ fn vault_init_new_project_creates_cloud_ok_and_never_creates_private_vault() {
         "--new-project must STILL NOT create --private-vault"
     );
     assert!(!sb.default_private_vault().exists());
-    assert!(!sb.legacy_forbidden_private_vault().exists());
 
     let check_res = sb.run_manakit([
         OsStr::new("vault"),
@@ -1888,7 +1878,7 @@ fn check_vault(sb: &TestSandbox, vault: &Path) -> CmdResult {
 }
 
 #[test]
-fn vault_init_resolves_configured_private_path_and_rejects_legacy_and_dropbox_paths() {
+fn vault_init_resolves_configured_private_path_and_rejects_dropbox_paths() {
     let sb = TestSandbox::new("private-path-resolution");
     let configured = sb.path("configured-private");
     write_file(
@@ -1917,35 +1907,24 @@ fn vault_init_resolves_configured_private_path_and_rejects_legacy_and_dropbox_pa
 
     let sync_root = sb.path("custom-sync");
     fs::create_dir_all(sync_root.join(".dropbox")).unwrap();
-    for (private, resolved) in [
-        (
-            sb.legacy_forbidden_private_vault(),
-            sb.legacy_forbidden_private_vault(),
-        ),
-        (
-            PathBuf::from("~/Vault-Local-Private"),
-            sb.legacy_forbidden_private_vault(),
-        ),
-        (sync_root.join("private"), sync_root.join("private")),
-    ] {
-        sb.run_manakit([
-            OsStr::new("vault"),
-            OsStr::new("init"),
-            OsStr::new("--vault"),
-            cloud.as_os_str(),
-            OsStr::new("--private-vault"),
-            private.as_os_str(),
-            OsStr::new("--new-private-project"),
-            OsStr::new("secret"),
-        ])
-        .assert_failure("legacy path and custom .dropbox directory must be rejected");
-        assert!(
-            !resolved.exists(),
-            "rejected path was created: {}",
-            resolved.display()
-        );
-        assert!(!cloud.exists());
-    }
+    let private = sync_root.join("private");
+    sb.run_manakit([
+        OsStr::new("vault"),
+        OsStr::new("init"),
+        OsStr::new("--vault"),
+        cloud.as_os_str(),
+        OsStr::new("--private-vault"),
+        private.as_os_str(),
+        OsStr::new("--new-private-project"),
+        OsStr::new("secret"),
+    ])
+    .assert_failure("custom .dropbox directory must be rejected");
+    assert!(
+        !private.exists(),
+        "rejected path was created: {}",
+        private.display()
+    );
+    assert!(!cloud.exists());
 }
 
 #[cfg(unix)]

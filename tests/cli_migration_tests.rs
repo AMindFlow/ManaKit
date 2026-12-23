@@ -70,16 +70,10 @@ impl TempSandbox {
 
     fn assert_no_lazy_private_vault(&self) {
         let default_vault = self.home.join("Documents").join("CoCo").join("Vault");
-        let forbidden_legacy = self.home.join("Vault-Local-Private");
         assert!(
             !default_vault.exists(),
             "lazy local_private_vault_path must NOT be pre-created at {}",
             default_vault.display()
-        );
-        assert!(
-            !forbidden_legacy.exists(),
-            "deprecated ~/Vault-Local-Private must NEVER be created at {}",
-            forbidden_legacy.display()
         );
     }
 }

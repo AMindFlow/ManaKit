@@ -115,10 +115,6 @@ impl CheckSandbox {
                 .exists(),
             "manakit check must NOT create ~/Documents/CoCo/Vault"
         );
-        assert!(
-            !self.home.join("Vault-Local-Private").exists(),
-            "manakit check must NOT create ~/Vault-Local-Private"
-        );
     }
 }
 
@@ -153,9 +149,7 @@ fn check_passes_on_manakit_repo_root_with_zero_excludes() {
         .expect("run manakit check on ManaKit repo root");
 
     let vault_default = home.join("Documents").join("CoCo").join("Vault");
-    let vault_legacy = home.join("Vault-Local-Private");
     let vault_default_exists = vault_default.exists();
-    let vault_legacy_exists = vault_legacy.exists();
     let _ = fs::remove_dir_all(&root);
 
     assert!(
@@ -168,10 +162,6 @@ fn check_passes_on_manakit_repo_root_with_zero_excludes() {
     assert!(
         !vault_default_exists,
         "manakit check must NOT pre-create ~/Documents/CoCo/Vault"
-    );
-    assert!(
-        !vault_legacy_exists,
-        "manakit check must NOT create ~/Vault-Local-Private"
     );
 }
 
