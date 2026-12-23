@@ -3322,6 +3322,30 @@ fn m35_explicit_and_corrupt_state_file_always_fail_closed_invalid_state() {
 // 5. Four-Layer Two-Speed Knowledge Sync Templates (`MK-SYNC-001..003`)
 // ============================================================================
 
+fn assert_vault_v2_routes(text: &str, label: &str) {
+    for required in [
+        "10 - 🧠 Global/README.md",
+        "00 - 📪 Inbox/proposals/",
+        "pitfalls/<domain>.md",
+        "adr/",
+        "docs/specs/",
+        "docs/project/roadmap.md",
+        "specs_authority = \"repo\"",
+        "LOCAL_ONLY",
+    ] {
+        assert!(
+            text.contains(required),
+            "{label} missing Vault v2 route {required}"
+        );
+    }
+    for deprecated in ["00-Index.md", "wiki/"] {
+        assert!(
+            !text.contains(deprecated),
+            "{label} references retired path {deprecated}"
+        );
+    }
+}
+
 #[test]
 fn m35_init_zh_and_en_embed_two_speed_sync_and_pass_manakit_check_zero_warnings() {
     let sb = TestSandbox::new("two-speed-init");
@@ -3332,6 +3356,7 @@ fn m35_init_zh_and_en_embed_two_speed_sync_and_pass_manakit_check_zero_warnings(
         // Layer 1: Root AGENTS.md (English in both zh & en repos).
         let agents = fs::read_to_string(repo.join("AGENTS.md")).expect("read AGENTS.md");
         assert_mitnc_clean(&agents, &format!("{lang} AGENTS.md"));
+        assert_vault_v2_routes(&agents, &format!("{lang} AGENTS.md"));
         assert!(
             !agents.contains("{{"),
             "unresolved placeholder in {lang} AGENTS.md"
@@ -3453,6 +3478,7 @@ fn m35_vault_init_embeds_two_speed_sync_vault_propose_local_only_and_passes_stri
 
     let vault_agents = fs::read_to_string(vault.join("AGENTS.md")).expect("read Vault AGENTS.md");
     assert_mitnc_clean(&vault_agents, "Vault AGENTS.md");
+    assert_vault_v2_routes(&vault_agents, "Vault AGENTS.md");
     assert!(!vault_agents.contains("{{"));
     let lower = vault_agents.to_ascii_lowercase();
 
@@ -3471,7 +3497,7 @@ fn m35_vault_init_embeds_two_speed_sync_vault_propose_local_only_and_passes_stri
     );
     assert!(
         vault_agents.contains("LOCAL_ONLY") && vault_agents.contains("proposals/"),
-        "Vault root AGENTS.md must document LOCAL_ONLY cloud global proposals block:\n{vault_agents}"
+        "Vault root AGENTS.md must document private proposals isolation:\n{vault_agents}"
     );
 
     let check_res = sb.run_manakit([
@@ -3519,6 +3545,7 @@ fn m35_adapter_skills_and_conventions_sdd_embed_two_speed_sync_and_vault_propose
         ("AGY SKILL.md", &agy_skill),
     ] {
         assert_mitnc_clean(text, label);
+        assert_vault_v2_routes(text, label);
         assert!(!text.contains("{{"), "unresolved placeholder in {label}");
         let lower = text.to_ascii_lowercase();
         assert!(
@@ -3576,6 +3603,7 @@ fn m35_adapter_skills_and_conventions_sdd_embed_two_speed_sync_and_vault_propose
         .join("sdd.md");
     let sdd_text = fs::read_to_string(&sdd_path).expect("read installed sdd.md");
     assert_mitnc_clean(&sdd_text, "conventions sdd.md");
+    assert_vault_v2_routes(&sdd_text, "conventions sdd.md");
     let sdd_lower = sdd_text.to_ascii_lowercase();
     assert!(
         sdd_lower.contains("two-speed") || sdd_text.contains("双速"),

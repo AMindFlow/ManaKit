@@ -2420,8 +2420,8 @@ fn attach_cloud_ok_writes_valid_manakit_toml_passes_checks_and_never_creates_pri
 
     sb.assert_no_lazy_private_vault();
 
-    // Non-destructive re-attach updating --specs-authority vault must remain valid with no duplicates.
-    sb.run_manakit([
+    // Coding projects have repo-only spec authority, including on re-attach.
+    let invalid = sb.run_manakit([
         OsStr::new("attach"),
         OsStr::new("--repo"),
         repo.as_os_str(),
@@ -2431,21 +2431,75 @@ fn attach_cloud_ok_writes_valid_manakit_toml_passes_checks_and_never_creates_pri
         vault.as_os_str(),
         OsStr::new("--specs-authority"),
         OsStr::new("vault"),
-    ])
-    .assert_success("re-attach updating specs_authority");
-
-    let updated_text = fs::read_to_string(&toml_path).expect("read updated manakit.toml");
-    let updated_kv = parse_top_level_toml_strings(&updated_text);
-    assert_eq!(
-        updated_kv.get("specs_authority").map(String::as_str),
-        Some("vault")
+    ]);
+    invalid.assert_failure("re-attach with vault specs authority");
+    assert!(
+        invalid.combined().contains("specs_authority") && invalid.combined().contains("repo"),
+        "expected repo-only spec authority diagnostic:\n{}",
+        invalid.combined()
     );
-    assert_eq!(
-        updated_kv.get("privacy_tier").map(String::as_str),
-        Some("cloud-ok")
-    );
+    assert_eq!(fs::read_to_string(&toml_path).unwrap(), toml_text);
     sb.run_manakit([OsStr::new("check"), OsStr::new("--root"), repo.as_os_str()])
-        .assert_success("manakit check after re-attach");
+        .assert_success("manakit check after rejected re-attach");
+    sb.assert_no_lazy_private_vault();
+}
+
+#[test]
+fn attach_rejects_incomplete_v2_cloud_vault_and_forbidden_specs_authority() {
+    let sb = TestSandbox::new("attach-invalid-v2");
+    let vault = sb.init_cloud_vault("vault-cloud", Some("demo"));
+    let repo = sb.init_governed_repo("repo-demo", "Demo");
+    for rel in [
+        "AGENTS.md",
+        "Dashboard.md",
+        "10 - 🧠 Global/README.md",
+        "20 - 🚀 Projects",
+    ] {
+        let original = vault.join(rel);
+        let saved = sb.path("saved-entry");
+        fs::rename(&original, &saved).unwrap();
+        let result = sb.run_manakit([
+            OsStr::new("attach"),
+            OsStr::new("--repo"),
+            repo.as_os_str(),
+            OsStr::new("--project-slug"),
+            OsStr::new("demo"),
+            OsStr::new("--vault"),
+            vault.as_os_str(),
+        ]);
+        fs::rename(&saved, &original).unwrap();
+        result.assert_failure(&format!("incomplete cloud vault missing {rel}"));
+        assert!(result.combined().contains(rel), "{}", result.combined());
+        assert!(!repo.join("manakit.toml").exists());
+        assert!(!repo.join(".coco-context").exists());
+    }
+    let before = collect_relative_files(&vault);
+    let private = sb.path("private");
+    for tier in ["cloud-ok", "LOCAL_ONLY"] {
+        let invalid = sb.run_manakit([
+            OsStr::new("attach"),
+            OsStr::new("--repo"),
+            repo.as_os_str(),
+            OsStr::new("--project-slug"),
+            OsStr::new("demo"),
+            OsStr::new("--vault"),
+            vault.as_os_str(),
+            OsStr::new("--privacy-tier"),
+            OsStr::new(tier),
+            OsStr::new("--private-vault"),
+            private.as_os_str(),
+            OsStr::new("--specs-authority"),
+            OsStr::new("vault"),
+        ]);
+        invalid.assert_failure("fresh attach with vault specs authority");
+        assert!(
+            invalid.combined().contains("specs_authority") && invalid.combined().contains("repo")
+        );
+        assert!(!repo.join("manakit.toml").exists());
+        assert!(!repo.join(".coco-context").exists());
+        assert!(!private.exists());
+    }
+    assert_eq!(before, collect_relative_files(&vault));
     sb.assert_no_lazy_private_vault();
 }
 
@@ -2525,10 +2579,30 @@ fn attach_local_only_and_cli_alias_lazily_init_private_vault_with_zero_cloud_wri
         );
         let proj_dir = priv_vault.join(DIR_PROJECTS).join(slug);
         assert!(
-            proj_dir.join("AGENTS.md").is_file(),
-            "private project AGENTS.md must exist at {}",
+            proj_dir.join("README.md").is_file(),
+            "private project hub must exist at {}",
             proj_dir.display()
         );
+        assert!(!proj_dir.join("AGENTS.md").exists());
+        let hub = fs::read_to_string(proj_dir.join("README.md")).unwrap();
+        assert!(hub.contains("privacy_tier: LOCAL_ONLY"));
+        for rel in [
+            "Dashboard.md",
+            "10 - 🧠 Global/README.md",
+            "20 - 🚀 Projects/_template/README.md",
+        ] {
+            assert!(priv_vault.join(rel).is_file(), "missing private {rel}");
+        }
+        for rel in [
+            "00 - 📪 Inbox/proposals",
+            "00 - 📪 Inbox/quick-captures",
+            "10 - 🧠 Global/preferences",
+            "10 - 🧠 Global/standards",
+            "10 - 🧠 Global/stack",
+            "10 - 🧠 Global/playbooks",
+        ] {
+            assert!(priv_vault.join(rel).is_dir(), "missing private {rel}");
+        }
         let current_md = fs::read_to_string(proj_dir.join("handoffs/CURRENT.md"))
             .expect("read private handoffs/CURRENT.md");
         assert!(

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -14,17 +14,20 @@ const DIR_PROJECTS: &str = "20 - 🚀 Projects";
 const DIR_ARCHIVE: &str = "90 - 📦 Archive";
 const DIR_ATTACHMENTS: &str = "99 - 📎 Attachments";
 
-const CANONICAL_TEMPLATE_FILES: &[&str] = &[
-    "AGENTS.md",
-    "wiki/AGENTS.md",
-    "wiki/specs/AGENTS.md",
-    "wiki/adr/AGENTS.md",
-    "handoffs/AGENTS.md",
-    "inbox/AGENTS.md",
-    "wiki/README.md",
-    "wiki/roadmap.md",
-    "wiki/pitfalls.md",
-    "handoffs/CURRENT.md",
+const CANONICAL_TEMPLATE_FILES: &[&str] =
+    &["README.md", "pitfalls/README.md", "handoffs/CURRENT.md"];
+const CANONICAL_PROJECT_DIRS: &[&str] = &["pitfalls", "adr", "handoffs/archive", "inbox"];
+
+const CANONICAL_ROOT_FILES: &[&str] = &["AGENTS.md", "Dashboard.md", "10 - 🧠 Global/README.md"];
+const CANONICAL_ROOT_DIRS: &[&str] = &[
+    "00 - 📪 Inbox/proposals",
+    "00 - 📪 Inbox/quick-captures",
+    "10 - 🧠 Global/preferences",
+    "10 - 🧠 Global/standards",
+    "10 - 🧠 Global/stack",
+    "10 - 🧠 Global/playbooks",
+    "90 - 📦 Archive",
+    "99 - 📎 Attachments",
 ];
 
 static NEXT_SANDBOX_ID: AtomicU64 = AtomicU64::new(0);
@@ -206,6 +209,38 @@ fn collect_relative_files_rec(root: &Path, dir: &Path, out: &mut BTreeMap<PathBu
     }
 }
 
+fn assert_exact_v2_scaffold(root: &Path, project: Option<&str>) {
+    let actual: BTreeSet<_> = collect_relative_files(root).into_keys().collect();
+    let mut expected: BTreeSet<_> = CANONICAL_ROOT_FILES.iter().map(PathBuf::from).collect();
+    for slug in ["_template"].into_iter().chain(project) {
+        expected.extend(
+            CANONICAL_TEMPLATE_FILES
+                .iter()
+                .map(|rel| Path::new(DIR_PROJECTS).join(slug).join(rel)),
+        );
+    }
+    assert_eq!(actual, expected, "clean v2 scaffold");
+    for dir in CANONICAL_ROOT_DIRS {
+        assert!(root.join(dir).is_dir(), "missing {dir}");
+    }
+    for slug in ["_template"].into_iter().chain(project) {
+        for dir in CANONICAL_PROJECT_DIRS {
+            assert!(
+                root.join(DIR_PROJECTS).join(slug).join(dir).is_dir(),
+                "missing {slug}/{dir}"
+            );
+        }
+    }
+    for slug in ["_template"].into_iter().chain(project) {
+        for deprecated in ["wiki", "specs"] {
+            assert!(!root.join(DIR_PROJECTS).join(slug).join(deprecated).exists());
+        }
+    }
+    for deprecated in ["profile", "decisions", "tech-stack"] {
+        assert!(!root.join(DIR_GLOBAL).join(deprecated).exists());
+    }
+}
+
 fn assert_no_tmpl_files(root: &Path) {
     let files = collect_relative_files(root);
     let tmpl_files: Vec<PathBuf> = files
@@ -302,6 +337,36 @@ fn openssl_sha256_hex(path: &Path) -> String {
 // ============================================================================
 
 #[test]
+fn vault_v2_source_template_uses_exact_file_layout() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("vault-template");
+    let actual: BTreeSet<_> = collect_relative_files(&source).into_keys().collect();
+    let mut expected: BTreeSet<_> = CANONICAL_ROOT_FILES
+        .iter()
+        .map(|rel| PathBuf::from(format!("{rel}.tmpl")))
+        .collect();
+    expected.extend(
+        CANONICAL_ROOT_DIRS
+            .iter()
+            .map(|dir| Path::new(dir).join(".gitkeep")),
+    );
+    let template = Path::new(DIR_PROJECTS).join("_template");
+    expected.extend(
+        CANONICAL_TEMPLATE_FILES
+            .iter()
+            .map(|rel| template.join(format!("{rel}.tmpl"))),
+    );
+    expected.extend(
+        ["adr", "handoffs/archive", "inbox"]
+            .into_iter()
+            .map(|dir| template.join(dir).join(".gitkeep")),
+    );
+    assert_eq!(
+        actual, expected,
+        "exact Vault v2 embedded template source assets"
+    );
+}
+
+#[test]
 fn vault_init_fresh_creates_canonical_structure_without_private_vault_or_tmpl() {
     let sb = TestSandbox::new("init-fresh");
     let vault = sb.path("vault-default");
@@ -314,15 +379,7 @@ fn vault_init_fresh_creates_canonical_structure_without_private_vault_or_tmpl() 
     ]);
     res.assert_success("fresh vault init");
 
-    let expected_files = [
-        "AGENTS.md",
-        "Dashboard.md",
-        "00 - 📪 Inbox/AGENTS.md",
-        "10 - 🧠 Global/AGENTS.md",
-        "10 - 🧠 Global/00-Index.md",
-        "20 - 🚀 Projects/AGENTS.md",
-    ];
-    for rel in expected_files {
+    for rel in CANONICAL_ROOT_FILES {
         assert!(
             vault.join(rel).is_file(),
             "expected file {} to exist after fresh vault init",
@@ -333,11 +390,10 @@ fn vault_init_fresh_creates_canonical_structure_without_private_vault_or_tmpl() 
     let expected_dirs = [
         "00 - 📪 Inbox/proposals",
         "00 - 📪 Inbox/quick-captures",
-        "10 - 🧠 Global/profile",
+        "10 - 🧠 Global/preferences",
         "10 - 🧠 Global/standards",
-        "10 - 🧠 Global/tech-stack",
+        "10 - 🧠 Global/stack",
         "10 - 🧠 Global/playbooks",
-        "10 - 🧠 Global/decisions",
         "20 - 🚀 Projects/_template",
         DIR_ARCHIVE,
         DIR_ATTACHMENTS,
@@ -359,6 +415,7 @@ fn vault_init_fresh_creates_canonical_structure_without_private_vault_or_tmpl() 
         );
     }
 
+    assert_exact_v2_scaffold(&vault, None);
     assert_no_tmpl_files(&vault);
 
     assert!(
@@ -392,17 +449,17 @@ fn vault_init_non_destructive_upgrade_preserves_existing_files_until_force() {
     let sb = TestSandbox::new("init-nondestructive");
     let vault = sb.path("vault-existing");
 
-    let global_index = vault.join(DIR_GLOBAL).join("00-Index.md");
-    let global_user_note = vault.join(DIR_GLOBAL).join("tech-stack/custom-rust.md");
-    let existing_proj_agents = vault.join(DIR_PROJECTS).join("existing/AGENTS.md");
-    let existing_proj_readme = vault.join(DIR_PROJECTS).join("existing/wiki/README.md");
+    let global_index = vault.join(DIR_GLOBAL).join("README.md");
+    let global_user_note = vault.join(DIR_GLOBAL).join("stack/custom-rust.md");
+    let existing_proj_pitfalls = vault.join(DIR_PROJECTS).join("existing/pitfalls/README.md");
+    let existing_proj_readme = vault.join(DIR_PROJECTS).join("existing/README.md");
     let existing_proj_current = vault
         .join(DIR_PROJECTS)
         .join("existing/handoffs/CURRENT.md");
 
     let sentinel_index = b"---\nsummary: Custom existing global index sentinel.\n---\n\n# My Preserved Global Index\n";
     let sentinel_user_note = b"---\nsummary: User authored Rust note.\nread_when:\n  - Writing Rust code.\n---\n\n# Custom Note\n";
-    let sentinel_proj_agents = b"---\nsummary: Existing project AGENTS sentinel.\nread_when:\n  - Entering existing project.\n---\n\n# Existing Project\n";
+    let sentinel_proj_pitfalls = b"---\nsummary: Existing pitfalls MOC sentinel.\nread_when:\n  - Entering existing project.\n---\n\n# Existing Project\n";
     let sentinel_proj_readme =
         b"---\nsummary: Existing project README sentinel.\n---\n\n# Existing README\n";
     let sentinel_proj_current = b"---\nproject: existing\nprivacy_tier: cloud-ok\nlast_device: mac\nlast_harness: codex\nupdated: 2026-12-21T00:00:00\ngit_branch: main\ngit_commit: abcdef1\nstatus: active\n---\n\n# Existing Handoff\n";
@@ -413,8 +470,8 @@ fn vault_init_non_destructive_upgrade_preserves_existing_files_until_force() {
         std::str::from_utf8(sentinel_user_note).unwrap(),
     );
     write_file(
-        &existing_proj_agents,
-        std::str::from_utf8(sentinel_proj_agents).unwrap(),
+        &existing_proj_pitfalls,
+        std::str::from_utf8(sentinel_proj_pitfalls).unwrap(),
     );
     write_file(
         &existing_proj_readme,
@@ -437,8 +494,8 @@ fn vault_init_non_destructive_upgrade_preserves_existing_files_until_force() {
     assert_eq!(fs::read(&global_index).unwrap(), sentinel_index);
     assert_eq!(fs::read(&global_user_note).unwrap(), sentinel_user_note);
     assert_eq!(
-        fs::read(&existing_proj_agents).unwrap(),
-        sentinel_proj_agents
+        fs::read(&existing_proj_pitfalls).unwrap(),
+        sentinel_proj_pitfalls
     );
     assert_eq!(
         fs::read(&existing_proj_readme).unwrap(),
@@ -452,10 +509,10 @@ fn vault_init_non_destructive_upgrade_preserves_existing_files_until_force() {
     // Missing scaffold files must still be created.
     assert!(vault.join("AGENTS.md").is_file());
     assert!(vault.join("Dashboard.md").is_file());
-    assert!(vault.join(DIR_INBOX).join("AGENTS.md").is_file());
+    assert!(vault.join(DIR_INBOX).join("proposals").is_dir());
     assert!(vault
         .join(DIR_PROJECTS)
-        .join("_template/AGENTS.md")
+        .join("_template/README.md")
         .is_file());
 
     // Re-running --new-project existing without --force must also preserve pre-existing files.
@@ -469,8 +526,8 @@ fn vault_init_non_destructive_upgrade_preserves_existing_files_until_force() {
     ]);
     res_proj.assert_success("non-destructive --new-project existing");
     assert_eq!(
-        fs::read(&existing_proj_agents).unwrap(),
-        sentinel_proj_agents
+        fs::read(&existing_proj_pitfalls).unwrap(),
+        sentinel_proj_pitfalls
     );
     assert_eq!(
         fs::read(&existing_proj_readme).unwrap(),
@@ -493,7 +550,7 @@ fn vault_init_non_destructive_upgrade_preserves_existing_files_until_force() {
     assert_ne!(
         fs::read(&global_index).unwrap(),
         sentinel_index,
-        "--force should overwrite template-managed 10 - Global/00-Index.md"
+        "--force should overwrite template-managed 10 - Global/README.md"
     );
     assert_eq!(
         fs::read(&global_user_note).unwrap(),
@@ -567,10 +624,10 @@ fn vault_init_new_project_creates_cloud_ok_and_never_creates_private_vault() {
         "expected project: demo in handoffs/CURRENT.md:\n{current_md}"
     );
 
-    let agents_md = fs::read_to_string(demo_dir.join("AGENTS.md")).unwrap();
+    let hub_md = fs::read_to_string(demo_dir.join("README.md")).unwrap();
     assert!(
-        agents_md.contains("cloud-ok"),
-        "expected cloud-ok marker in demo AGENTS.md:\n{agents_md}"
+        hub_md.contains("privacy_tier: cloud-ok") && !hub_md.contains("LOCAL_ONLY"),
+        "expected cloud-ok marker in demo README.md:\n{hub_md}"
     );
 
     let custom_code_str = custom_code_path.to_string_lossy();
@@ -583,6 +640,7 @@ fn vault_init_new_project_creates_cloud_ok_and_never_creates_private_vault() {
         "expected --code-path ({custom_code_str}) to be rendered in demo project files"
     );
 
+    assert_exact_v2_scaffold(&vault, Some("demo"));
     assert_no_tmpl_files(&vault);
     assert!(
         !priv_vault.exists(),
@@ -693,12 +751,43 @@ fn vault_init_new_private_project_lazily_creates_private_vault_with_zero_cloud_w
         "private project handoffs/CURRENT.md must not contain cloud-ok:\n{current_md}"
     );
 
-    let agents_md = fs::read_to_string(secret_dir.join("AGENTS.md")).unwrap();
+    let hub_md = fs::read_to_string(secret_dir.join("README.md")).unwrap();
     assert!(
-        agents_md.contains("LOCAL_ONLY"),
-        "expected LOCAL_ONLY marker in private project AGENTS.md:\n{agents_md}"
+        hub_md.contains("privacy_tier: LOCAL_ONLY") && !hub_md.contains("cloud-ok"),
+        "expected LOCAL_ONLY marker in private project README.md:\n{hub_md}"
     );
+    assert_exact_v2_scaffold(&priv_vault, Some("secret-proj"));
+    let private_template =
+        fs::read_to_string(priv_vault.join(DIR_PROJECTS).join("_template/README.md")).unwrap();
+    assert!(
+        private_template.contains("privacy_tier: LOCAL_ONLY")
+            && !private_template.contains("cloud-ok")
+    );
+    let private_policy = fs::read_to_string(priv_vault.join("AGENTS.md")).unwrap();
+    for required in [
+        "LOCAL_ONLY",
+        "00 - 📪 Inbox/proposals",
+        "10 - 🧠 Global",
+        "20 - 🚀 Projects",
+    ] {
+        assert!(
+            private_policy.contains(required),
+            "private policy missing {required}"
+        );
+    }
     assert_no_tmpl_files(&priv_vault);
+
+    // The symmetric private global zones accept knowledge and pending proposals independently.
+    let private_global = priv_vault.join(DIR_GLOBAL);
+    write_file(
+        &private_global.join("preferences/local.md"),
+        "---\nsummary: Private cross-project preference.\nread_when:\n  - Configuring internal projects.\n---\n# Private preference\n",
+    );
+    append_line(&private_global.join("README.md"), "[[preferences/local]]");
+    write_file(
+        &priv_vault.join(DIR_INBOX).join("proposals/local.md"),
+        "---\naction: create\nsource_harness: codex\nsource_device: mac-test\nproject: secret-proj\nsuggested_target: 10 - 🧠 Global/preferences/local.md\ncreated: 2026-12-21\nsummary: Private proposal.\nread_when:\n  - Triaging internal memory.\n---\n# Private proposal\n",
+    );
 
     // Zero files for secret-proj may be written into the cloud vault.
     assert!(
@@ -721,6 +810,7 @@ fn vault_init_new_private_project_lazily_creates_private_vault_with_zero_cloud_w
         OsStr::new("--strict"),
     ]);
     check_priv.assert_success("vault check --allow-local-only --strict on private vault");
+    assert!(check_priv.combined().contains("0 error(s), 0 warning(s)"));
 }
 
 #[test]
@@ -789,7 +879,7 @@ fn vault_init_rejects_private_project_for_same_vault_or_cloud_sync_paths() {
 // ============================================================================
 
 #[test]
-fn vault_check_fresh_init_passes_manakit_strict_and_python_reference_parity() {
+fn vault_check_fresh_init_passes_manakit_strict() {
     let sb = TestSandbox::new("check-parity-fresh");
     let vault = sb.path("fresh-vault");
 
@@ -816,43 +906,21 @@ fn vault_check_fresh_init_passes_manakit_strict_and_python_reference_parity() {
         "expected '0 error(s), 0 warning(s)' in manakit vault check output:\n{}",
         manakit_check.combined()
     );
-
-    if let Some(vault_ref) = locate_vault_reference_dir() {
-        let py_script = vault_ref.join("check_vault.py");
-        assert!(
-            py_script.is_file(),
-            "missing Python parity script: {}",
-            py_script.display()
-        );
-        let mut py_cmd = Command::new("python3");
-        py_cmd.args([
-            py_script.as_os_str(),
-            OsStr::new("--root"),
-            vault.as_os_str(),
-            OsStr::new("--strict"),
-        ]);
-        let py_res = run_command(py_cmd);
-        py_res.assert_success("python3 check_vault.py --strict on fresh manakit vault init");
-        assert!(
-            py_res.combined().contains("0 error(s), 0 warning(s)"),
-            "{}",
-            py_res.combined()
-        );
-    } else {
-        assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"),
-            "local parity requires kickoff/vault-reference; only GitHub Actions may use the fresh sandbox fallback");
-    }
 }
 
 #[test]
-fn vault_check_readonly_parity_on_kickoff_vault_reference() {
+fn vault_check_readonly_rejects_kickoff_vault_v1_reference() {
     let sb = TestSandbox::new("check-readonly-ref");
     let vault_ref = locate_vault_reference_dir().unwrap_or_else(|| {
-        assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"),
-            "local parity requires kickoff/vault-reference; only GitHub Actions may use the fresh sandbox fallback");
-        sb.init_vault_with_demo("ci-reference-fallback")
+        // The historical reference is not present in standalone CI checkouts.
+        let fixture = sb.init_vault_with_demo("v1-reference-fallback");
+        write_file(
+            &fixture.join(DIR_GLOBAL).join("00-Index.md"),
+            "# Legacy index\n",
+        );
+        fixture
     });
-
+    let before = collect_relative_files(&vault_ref);
     let res = sb.run_manakit([
         OsStr::new("vault"),
         OsStr::new("check"),
@@ -860,11 +928,12 @@ fn vault_check_readonly_parity_on_kickoff_vault_reference() {
         vault_ref.as_os_str(),
         OsStr::new("--strict"),
     ]);
-    res.assert_success("read-only manakit vault check --strict on kickoff/vault-reference");
-    assert!(
-        res.combined().contains("0 error(s), 0 warning(s)"),
-        "expected '0 error(s), 0 warning(s)' on kickoff/vault-reference:\n{}",
-        res.combined()
+    res.assert_failure("Vault v2 rejects the deprecated v1 reference");
+    assert!(res.combined().contains("00-Index.md"), "{}", res.combined());
+    assert_eq!(
+        before,
+        collect_relative_files(&vault_ref),
+        "check must not modify the reference"
     );
 }
 
@@ -881,9 +950,7 @@ fn vault_check_exclude_flag_skips_repeatable_relative_prefixes() {
     ]);
     init_res.assert_success("vault init");
 
-    let bad1 = vault
-        .join(DIR_GLOBAL)
-        .join("tech-stack/wip-dir/missing-fm.md");
+    let bad1 = vault.join(DIR_GLOBAL).join("stack/wip-dir/missing-fm.md");
     let bad2 = vault
         .join(DIR_GLOBAL)
         .join("standards/draft-dir/missing-fm.md");
@@ -904,7 +971,7 @@ fn vault_check_exclude_flag_skips_repeatable_relative_prefixes() {
         OsStr::new("--root"),
         vault.as_os_str(),
         OsStr::new("--exclude"),
-        OsStr::new("10 - 🧠 Global/tech-stack/wip-dir"),
+        OsStr::new("10 - 🧠 Global/stack/wip-dir"),
         OsStr::new("--exclude"),
         OsStr::new("10 - 🧠 Global/standards/draft-dir"),
         OsStr::new("--strict"),
@@ -1011,11 +1078,11 @@ read_when:\n\
         ])
         .assert_success("vault init");
 
-        let note = vault.join(DIR_GLOBAL).join(format!("tech-stack/{name}.md"));
+        let note = vault.join(DIR_GLOBAL).join(format!("stack/{name}.md"));
         write_file(&note, content);
         append_line(
-            &vault.join(DIR_GLOBAL).join("00-Index.md"),
-            &format!("- [{name}](tech-stack/{name}.md)"),
+            &vault.join(DIR_GLOBAL).join("README.md"),
+            &format!("- [{name}](stack/{name}.md)"),
         );
 
         let res = sb.run_manakit([
@@ -1044,7 +1111,7 @@ action: delete\n\
 source_harness: codex\n\
 source_device: mac-test\n\
 project: demo\n\
-suggested_target: 10 - 🧠 Global/tech-stack/demo.md\n\
+suggested_target: 10 - 🧠 Global/stack/demo.md\n\
 created: 2026-12-21\n\
 summary: Proposal with disallowed action enum.\n\
 read_when:\n\
@@ -1060,38 +1127,39 @@ read_when:\n\
         .assert_failure("invalid proposal action enum must fail");
     }
 
-    // 2. Invalid spec `status` enum
+    // 2. A project hub requires a code path and recognized status/privacy enums.
     {
-        let sb = TestSandbox::new("enum-spec-status");
+        let sb = TestSandbox::new("enum-hub");
         let vault = sb.init_vault_with_demo("vault");
-        let spec_file = vault.join(DIR_PROJECTS).join("demo/wiki/specs/bad-spec.md");
-        write_file(
-            &spec_file,
-            "---\n\
-summary: Spec with invalid status enum.\n\
-read_when:\n\
-  - Reviewing spec status validation.\n\
-status: draft\n\
----\n\n# Bad Spec\n",
-        );
-        append_line(
-            &vault.join(DIR_PROJECTS).join("demo/wiki/README.md"),
-            "- [Bad Spec](specs/bad-spec.md)",
-        );
-        sb.run_manakit([
-            OsStr::new("vault"),
-            OsStr::new("check"),
-            OsStr::new("--root"),
-            vault.as_os_str(),
-        ])
-        .assert_failure("invalid spec status enum must fail");
+        let hub = vault.join(DIR_PROJECTS).join("demo/README.md");
+        let original = fs::read_to_string(&hub).unwrap();
+        for malformed in [
+            original.replace("status: active", "status: draft"),
+            original.replace("privacy_tier: cloud-ok", "privacy_tier: internal-only"),
+            original
+                .lines()
+                .filter(|line| !line.starts_with("code_path:"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        ] {
+            assert_ne!(original, malformed);
+            write_file(&hub, &malformed);
+            check_vault(&sb, &vault).assert_failure("invalid project hub frontmatter must fail");
+        }
+        for status in ["active", "paused", "archived"] {
+            write_file(
+                &hub,
+                &original.replace("status: active", &format!("status: {status}")),
+            );
+            check_vault(&sb, &vault).assert_success(status);
+        }
     }
 
     // 3. Invalid ADR `status` enum
     {
         let sb = TestSandbox::new("enum-adr-status");
         let vault = sb.init_vault_with_demo("vault");
-        let adr_file = vault.join(DIR_PROJECTS).join("demo/wiki/adr/ADR-bad.md");
+        let adr_file = vault.join(DIR_PROJECTS).join("demo/adr/ADR-bad.md");
         write_file(
             &adr_file,
             "---\n\
@@ -1102,7 +1170,7 @@ status: pending\n\
 ---\n\n# Bad ADR\n",
         );
         append_line(
-            &vault.join(DIR_PROJECTS).join("demo/wiki/README.md"),
+            &vault.join(DIR_PROJECTS).join("demo/README.md"),
             "- [Bad ADR](adr/ADR-bad.md)",
         );
         sb.run_manakit([
@@ -1139,12 +1207,8 @@ status: pending\n\
     {
         let sb = TestSandbox::new("superseded-adr");
         let vault = sb.init_vault_with_demo("vault");
-        let adr_old = vault
-            .join(DIR_PROJECTS)
-            .join("demo/wiki/adr/ADR-001-old.md");
-        let adr_new = vault
-            .join(DIR_PROJECTS)
-            .join("demo/wiki/adr/ADR-002-new.md");
+        let adr_old = vault.join(DIR_PROJECTS).join("demo/adr/ADR-001-old.md");
+        let adr_new = vault.join(DIR_PROJECTS).join("demo/adr/ADR-002-new.md");
         write_file(
             &adr_new,
             "---\n\
@@ -1163,7 +1227,7 @@ read_when:\n\
 status: superseded\n\
 ---\n\n# ADR-001 Old\n",
         );
-        let readme = vault.join(DIR_PROJECTS).join("demo/wiki/README.md");
+        let readme = vault.join(DIR_PROJECTS).join("demo/README.md");
         append_line(&readme, "- [ADR-001](adr/ADR-001-old.md)");
         append_line(&readme, "- [ADR-002](adr/ADR-002-new.md)");
 
@@ -1195,40 +1259,22 @@ superseded_by: \"[[ADR-002-new]]\"\n\
         .assert_success("ADR with status: superseded and valid superseded_by should pass");
     }
 
-    // 6. Global decision `status: superseded` without `superseded_by` fails.
+    // 6. A global knowledge note requires read_when and can have optional status.
     {
-        let sb = TestSandbox::new("superseded-global-decision");
-        let vault = sb.path("vault");
-        sb.run_manakit([
-            OsStr::new("vault"),
-            OsStr::new("init"),
-            OsStr::new("--vault"),
-            vault.as_os_str(),
-        ])
-        .assert_success("vault init");
-
-        let decision = vault.join(DIR_GLOBAL).join("decisions/DEC-001-old.md");
+        let sb = TestSandbox::new("global-knowledge");
+        let vault = sb.init_vault_with_demo("vault");
+        let note = vault.join(DIR_GLOBAL).join("standards/version-policy.md");
         write_file(
-            &decision,
-            "---\n\
-summary: Global decision superseded without replacement link.\n\
-read_when:\n\
-  - Checking global decision lifecycle rules.\n\
-status: superseded\n\
----\n\n# DEC-001 Old\n",
+            &note,
+            "---\nsummary: Version policy.\nstatus: active\n---\n# Versions\n",
         );
         append_line(
-            &vault.join(DIR_GLOBAL).join("00-Index.md"),
-            "- [DEC-001](decisions/DEC-001-old.md)",
+            &vault.join(DIR_GLOBAL).join("README.md"),
+            "- [Versions](standards/version-policy.md)",
         );
-
-        sb.run_manakit([
-            OsStr::new("vault"),
-            OsStr::new("check"),
-            OsStr::new("--root"),
-            vault.as_os_str(),
-        ])
-        .assert_failure("global decision with status: superseded and no superseded_by must fail");
+        check_vault(&sb, &vault).assert_failure("global knowledge requires read_when");
+        write_file(&note, "---\nsummary: Version policy.\nread_when:\n  - Releasing\nstatus: active\n---\n# Versions\n");
+        check_vault(&sb, &vault).assert_success("global knowledge permits status");
     }
 }
 
@@ -1246,7 +1292,7 @@ fn vault_check_rejects_broken_and_escaping_links_while_ignoring_code_blocks() {
         ])
         .assert_success("vault init");
 
-        let note = vault.join(DIR_GLOBAL).join("tech-stack/code-samples.md");
+        let note = vault.join(DIR_GLOBAL).join("stack/code-samples.md");
         write_file(
             &note,
             "---\n\
@@ -1263,8 +1309,8 @@ Inline code: `[not-real](./missing.md)` and `[[MissingInlineTarget]]`.\n\n\
 ```\n",
         );
         append_line(
-            &vault.join(DIR_GLOBAL).join("00-Index.md"),
-            "- [Code Samples](tech-stack/code-samples.md)",
+            &vault.join(DIR_GLOBAL).join("README.md"),
+            "- [Code Samples](stack/code-samples.md)",
         );
         sb.run_manakit([
             OsStr::new("vault"),
@@ -1306,7 +1352,7 @@ Inline code: `[not-real](./missing.md)` and `[[MissingInlineTarget]]`.\n\n\
         ])
         .assert_success("vault init");
 
-        let note = vault.join(DIR_GLOBAL).join(format!("tech-stack/{name}.md"));
+        let note = vault.join(DIR_GLOBAL).join(format!("stack/{name}.md"));
         write_file(
             &note,
             &format!(
@@ -1318,8 +1364,8 @@ read_when:\n\
             ),
         );
         append_line(
-            &vault.join(DIR_GLOBAL).join("00-Index.md"),
-            &format!("- [{name}](tech-stack/{name}.md)"),
+            &vault.join(DIR_GLOBAL).join("README.md"),
+            &format!("- [{name}](stack/{name}.md)"),
         );
 
         sb.run_manakit([
@@ -1337,7 +1383,7 @@ fn vault_check_orphans_detects_unreferenced_managed_note_and_exempts_governance_
     let sb = TestSandbox::new("check-orphans");
     let vault = sb.init_vault_with_demo("vault");
 
-    // Unlinked exempt files: root AGENTS.md, Dashboard.md, scoped AGENTS.md,
+    // Unlinked exempt files: root AGENTS.md, Dashboard.md, project hubs and MOCs,
     // 00 - Inbox/proposals/*, project inbox/*, and handoffs/CURRENT.md.
     write_file(
         &vault
@@ -1348,7 +1394,7 @@ action: create\n\
 source_harness: codex\n\
 source_device: mac-test\n\
 project: demo\n\
-suggested_target: 10 - 🧠 Global/tech-stack/idea.md\n\
+suggested_target: 10 - 🧠 Global/stack/idea.md\n\
 created: 2026-12-21\n\
 summary: Exempt unlinked inbox proposal.\n\
 read_when:\n\
@@ -1364,7 +1410,7 @@ action: update\n\
 source_harness: agy\n\
 source_device: mac-test\n\
 project: demo\n\
-suggested_target: 20 - 🚀 Projects/demo/wiki/pitfalls.md\n\
+suggested_target: 20 - 🚀 Projects/demo/pitfalls/runtime.md\n\
 created: 2026-12-21\n\
 summary: Exempt unlinked project inbox proposal.\n\
 read_when:\n\
@@ -1382,8 +1428,8 @@ read_when:\n\
     ])
     .assert_success("exempt files (AGENTS.md, Dashboard.md, proposals/, inbox/, CURRENT.md) must pass --check-orphans");
 
-    // Inject unreferenced managed note in 10 - Global/tech-stack/orphan.md.
-    let orphan_note = vault.join(DIR_GLOBAL).join("tech-stack/orphan.md");
+    // Inject unreferenced managed note in 10 - Global/stack/orphan.md.
+    let orphan_note = vault.join(DIR_GLOBAL).join("stack/orphan.md");
     write_file(
         &orphan_note,
         "---\n\
@@ -1400,12 +1446,14 @@ read_when:\n\
         vault.as_os_str(),
         OsStr::new("--check-orphans"),
     ])
-    .assert_failure("unreferenced managed note 10 - Global/tech-stack/orphan.md must fail under --check-orphans");
+    .assert_failure(
+        "unreferenced managed note 10 - Global/stack/orphan.md must fail under --check-orphans",
+    );
 
-    // Once linked from 10 - Global/00-Index.md, --check-orphans --strict must pass again.
+    // Once linked from 10 - Global/README.md, --check-orphans --strict must pass again.
     append_line(
-        &vault.join(DIR_GLOBAL).join("00-Index.md"),
-        "- [Orphan Note](tech-stack/orphan.md)",
+        &vault.join(DIR_GLOBAL).join("README.md"),
+        "- [Orphan Note](stack/orphan.md)",
     );
     sb.run_manakit([
         OsStr::new("vault"),
@@ -1415,7 +1463,7 @@ read_when:\n\
         OsStr::new("--check-orphans"),
         OsStr::new("--strict"),
     ])
-    .assert_success("linking orphan note from 00-Index.md must resolve orphan error");
+    .assert_success("linking orphan note from README.md must resolve orphan error");
 }
 
 #[test]
@@ -1547,18 +1595,18 @@ fn vault_check_local_only_cloud_leak_and_allow_local_only_mode() {
         );
     }
 
-    // 2. LOCAL_ONLY in project AGENTS.md inside cloud Vault triggers LOCAL_ONLY_CLOUD_LEAK.
+    // 2. LOCAL_ONLY in project README.md inside cloud Vault triggers LOCAL_ONLY_CLOUD_LEAK.
     {
-        let sb = TestSandbox::new("leak-agents");
+        let sb = TestSandbox::new("leak-hub");
         let vault = sb.init_vault_with_demo("cloud-vault");
-        let agents = vault.join(DIR_PROJECTS).join("demo/AGENTS.md");
-        let original = fs::read_to_string(&agents).unwrap();
+        let hub = vault.join(DIR_PROJECTS).join("demo/README.md");
+        let original = fs::read_to_string(&hub).unwrap();
         let leaked = if original.contains("cloud-ok") {
             original.replace("cloud-ok", "LOCAL_ONLY")
         } else {
             format!("{original}\n- privacy_tier: LOCAL_ONLY\n")
         };
-        write_file(&agents, &leaked);
+        write_file(&hub, &leaked);
 
         let res = sb.run_manakit([
             OsStr::new("vault"),
@@ -1566,7 +1614,7 @@ fn vault_check_local_only_cloud_leak_and_allow_local_only_mode() {
             OsStr::new("--root"),
             vault.as_os_str(),
         ]);
-        res.assert_failure("LOCAL_ONLY in cloud vault project AGENTS.md must fail");
+        res.assert_failure("LOCAL_ONLY in cloud vault project README.md must fail");
         assert!(
             res.combined().contains("LOCAL_ONLY_CLOUD_LEAK"),
             "expected LOCAL_ONLY_CLOUD_LEAK in output:\n{}",
@@ -1641,7 +1689,7 @@ fn vault_check_repo_privacy_tier_conflict_detection() {
     ])
     .assert_success("init private project conflict-demo");
 
-    // Repo manakit.toml declares cloud-ok, contradicting Vault project AGENTS.md (LOCAL_ONLY).
+    // Repo manakit.toml declares cloud-ok, contradicting Vault project README.md (LOCAL_ONLY).
     let manakit_toml = repo_dir.join("manakit.toml");
     write_file(
         &manakit_toml,
@@ -1666,7 +1714,7 @@ privacy_tier = \"cloud-ok\"\n",
         OsStr::new("--repo"),
         repo_dir.as_os_str(),
     ]);
-    conflict_res.assert_failure("privacy tier mismatch between manakit.toml and Vault AGENTS.md");
+    conflict_res.assert_failure("privacy tier mismatch between manakit.toml and Vault README.md");
     assert!(
         conflict_res.combined().contains("PRIVACY_TIER_CONFLICT"),
         "expected PRIVACY_TIER_CONFLICT in output:\n{}",
@@ -1699,6 +1747,34 @@ privacy_tier = \"LOCAL_ONLY\"\n",
         OsStr::new("--strict"),
     ]);
     aligned_res.assert_success("matching LOCAL_ONLY privacy tier should pass");
+
+    // Each policy document must independently agree with manakit.toml.
+    for rel in ["README.md", "handoffs/CURRENT.md"] {
+        let policy = priv_vault
+            .join(DIR_PROJECTS)
+            .join("conflict-demo")
+            .join(rel);
+        let original = fs::read_to_string(&policy).unwrap();
+        let mismatch = original.replace("LOCAL_ONLY", "cloud-ok");
+        assert_ne!(original, mismatch);
+        write_file(&policy, &mismatch);
+        let result = sb.run_manakit([
+            OsStr::new("vault"),
+            OsStr::new("check"),
+            OsStr::new("--root"),
+            priv_vault.as_os_str(),
+            OsStr::new("--allow-local-only"),
+            OsStr::new("--repo"),
+            repo_dir.as_os_str(),
+        ]);
+        result.assert_failure(rel);
+        assert!(
+            result.combined().contains("PRIVACY_TIER_CONFLICT"),
+            "{}",
+            result.combined()
+        );
+        write_file(&policy, &original);
+    }
 }
 
 #[test]
@@ -1900,7 +1976,7 @@ fn vault_init_resolves_configured_private_path_and_rejects_dropbox_paths() {
     .assert_success("config.json selects local_private_vault_path");
     assert!(configured
         .join(DIR_PROJECTS)
-        .join("secret/AGENTS.md")
+        .join("secret/README.md")
         .is_file());
     assert!(!sb.default_private_vault().exists());
     assert!(!cloud.exists());
@@ -1960,7 +2036,7 @@ fn vault_check_rejects_workernel_empty_stems_wrong_location_and_non_directory() 
         "20 - 🚀 Projects/demo/_workernel/approvals/AP-.json",
         "20 - 🚀 Projects/demo/_workernel/restricted/.enc",
         "10 - 🧠 Global/_workernel/project.json",
-        "20 - 🚀 Projects/demo/wiki/_workernel/project.json",
+        "20 - 🚀 Projects/demo/pitfalls/_workernel/project.json",
         "20 - 🚀 Projects/demo/_workernel",
     ];
     for rel in cases {
@@ -2013,7 +2089,7 @@ fn vault_check_records_dangling_and_enotdir_links_and_continues() {
             "dangling.md"
         };
         append_line(&vault.join("Dashboard.md"), &format!("[bad]({link})"));
-        let other = vault.join(DIR_PROJECTS).join("demo/AGENTS.md");
+        let other = vault.join(DIR_PROJECTS).join("demo/README.md");
         append_line(&other, "- privacy_tier: LOCAL_ONLY");
         let result = check_vault(&sb, &vault);
         result.assert_failure("filesystem link errors must be reported");
@@ -2030,9 +2106,9 @@ fn vault_check_records_dangling_and_enotdir_links_and_continues() {
 fn vault_check_privacy_declarations_ignore_code_and_accept_prose_delimiters() {
     let sb = TestSandbox::new("privacy-markdown");
     let vault = sb.init_vault_with_demo("vault");
-    let agents = vault.join(DIR_PROJECTS).join("demo/AGENTS.md");
-    let original = fs::read_to_string(&agents).unwrap();
-    write_file(&agents, &format!("{original}\n```yaml\nprivacy_tier: LOCAL_ONLY\n```\n~~~text\n- **隐私等级**: LOCAL_ONLY\n~~~\n`privacy_tier: LOCAL_ONLY`\n``privacy_tier: LOCAL_ONLY``\n"));
+    let hub = vault.join(DIR_PROJECTS).join("demo/README.md");
+    let original = fs::read_to_string(&hub).unwrap();
+    write_file(&hub, &format!("{original}\n```yaml\nprivacy_tier: LOCAL_ONLY\n```\n~~~text\n- **隐私等级**: LOCAL_ONLY\n~~~\n`privacy_tier: LOCAL_ONLY`\n``privacy_tier: LOCAL_ONLY``\n"));
     check_vault(&sb, &vault)
         .assert_success("privacy declarations in fenced or inline code are examples");
     for declaration in [
@@ -2044,7 +2120,7 @@ fn vault_check_privacy_declarations_ignore_code_and_accept_prose_delimiters() {
         "`privacy_tier`: `LOCAL_ONLY`",
         "- **隐私等级**：`LOCAL_ONLY`",
     ] {
-        write_file(&agents, &format!("{original}\n{declaration}\n"));
+        write_file(&hub, &format!("{original}\n{declaration}\n"));
         let result = check_vault(&sb, &vault);
         result.assert_failure(declaration);
         assert!(
@@ -2121,4 +2197,216 @@ fn vault_check_archive_exclusion_requires_a_path_separator() {
         "{}",
         result.combined()
     );
+}
+
+#[test]
+fn vault_v2_rejects_deprecated_paths_even_for_non_markdown_files() {
+    let sb = TestSandbox::new("deprecated-paths");
+    let vault = sb.init_vault_with_demo("vault");
+    for (rel, guidance) in [
+        ("20 - 🚀 Projects/demo/wiki/old.md", "repo"),
+        ("20 - 🚀 Projects/demo/wiki/nested/raw.json", "repo"),
+        ("20 - 🚀 Projects/demo/specs/deep/old.txt", "repo"),
+        ("20 - 🚀 Projects/demo/roadmap.md", "roadmap"),
+        ("20 - 🚀 Projects/demo/pitfalls.md", "pitfalls/"),
+        ("20 - 🚀 Projects/demo/AGENTS.md", "AGENTS.md"),
+        ("10 - 🧠 Global/stack/AGENTS.md", "AGENTS.md"),
+        ("10 - 🧠 Global/00-Index.md", "README.md"),
+    ] {
+        let note = vault.join(rel);
+        write_file(&note, "# Deprecated scaffold\n");
+        // Layout violations are hard errors, independent of strict/orphan mode.
+        let res = sb.run_manakit([
+            OsStr::new("vault"),
+            OsStr::new("check"),
+            OsStr::new("--root"),
+            vault.as_os_str(),
+        ]);
+        res.assert_failure(rel);
+        let output = res.combined();
+        assert!(
+            output.contains(rel),
+            "missing offending path {rel}: {output}"
+        );
+        assert!(
+            output.contains(guidance),
+            "missing migration guidance {guidance}: {output}"
+        );
+        fs::remove_file(note).unwrap();
+    }
+    // Remove deprecated directory fixtures too: checks may reject the directories themselves.
+    fs::remove_dir_all(vault.join(DIR_PROJECTS).join("demo/wiki")).unwrap();
+    fs::remove_dir_all(vault.join(DIR_PROJECTS).join("demo/specs")).unwrap();
+    check_vault(&sb, &vault).assert_success("clean scaffold after deprecated paths are removed");
+}
+
+#[test]
+fn vault_v2_sharded_pitfalls_adrs_and_global_notes_require_inbound_links() {
+    let sb = TestSandbox::new("v2-note-orphans");
+    let vault = sb.init_vault_with_demo("vault");
+    let project = vault.join(DIR_PROJECTS).join("demo");
+    let global = vault.join(DIR_GLOBAL);
+    let knowledge = "---\nsummary: Topic-specific note.\nread_when:\n  - Investigating a regression.\n---\n# Note\n";
+    let adr = "---\nsummary: Accepted decision.\nread_when:\n  - Changing architecture.\nstatus: accepted\n---\n# ADR\n";
+    let notes = [
+        (
+            project.join("pitfalls/runtime.md"),
+            project.join("pitfalls/README.md"),
+            "[[runtime]]",
+            knowledge,
+        ),
+        (
+            project.join("adr/ADR-001.md"),
+            project.join("README.md"),
+            "[[adr/ADR-001]]",
+            adr,
+        ),
+        (
+            global.join("preferences/editor.md"),
+            global.join("README.md"),
+            "[[preferences/editor]]",
+            knowledge,
+        ),
+        (
+            global.join("standards/nested/format.md"),
+            global.join("README.md"),
+            "[[standards/nested/format]]",
+            knowledge,
+        ),
+        (
+            global.join("stack/rust.md"),
+            global.join("README.md"),
+            "[[stack/rust]]",
+            knowledge,
+        ),
+        (
+            global.join("playbooks/release.md"),
+            global.join("README.md"),
+            "[[playbooks/release]]",
+            knowledge,
+        ),
+    ];
+    for (note, _, _, content) in &notes {
+        write_file(note, content);
+    }
+    let result = check_vault(&sb, &vault);
+    result.assert_failure("all six uncited managed notes are orphans");
+    let output = result.combined();
+    for (note, moc, link, _) in notes {
+        let rel = note.strip_prefix(&vault).unwrap().to_string_lossy();
+        assert!(
+            output
+                .lines()
+                .any(|line| line.contains(rel.as_ref()) && line.contains("orphan")),
+            "{output}"
+        );
+        append_line(&moc, link);
+    }
+    check_vault(&sb, &vault).assert_success("linked v2 knowledge and ADR notes pass strict");
+}
+
+#[test]
+fn vault_v2_hub_yaml_and_handoff_shell_paths_preserve_quotes_spaces_and_backslashes() {
+    let sb = TestSandbox::new("v2-code-path");
+    let vault = sb.path("vault");
+    let code_path = sb.path(r#"C:\Coding Projects\O'Brien "privacy_tier: LOCAL_ONLY""#);
+    let code_path = code_path.to_str().unwrap();
+    sb.run_manakit([
+        "vault",
+        "init",
+        "--vault",
+        vault.to_str().unwrap(),
+        "--new-project",
+        "demo",
+        "--code-path",
+        code_path,
+    ])
+    .assert_success("create project with tricky path");
+    let project = vault.join(DIR_PROJECTS).join("demo");
+    let hub = fs::read_to_string(project.join("README.md")).unwrap();
+    let prefix = sb.root.to_str().unwrap();
+    let expected_yaml = format!(
+        r#"code_path: "{prefix}/C:\\Coding Projects\\O'Brien \"privacy_tier: LOCAL_ONLY\"""#
+    );
+    let frontmatter = hub
+        .strip_prefix("---\n")
+        .unwrap()
+        .split_once("\n---")
+        .unwrap()
+        .0;
+    assert!(frontmatter.lines().count() + 2 <= 20);
+    assert!(
+        frontmatter.lines().any(|line| line == expected_yaml),
+        "{hub}"
+    );
+    assert!(
+        hub.contains(code_path),
+        "Markdown prose must retain raw code path: {hub}"
+    );
+    let current = fs::read_to_string(project.join("handoffs/CURRENT.md")).unwrap();
+    assert!(
+        current.contains(&format!(
+            r#"cd '{prefix}/C:\Coding Projects\O'\''Brien "privacy_tier: LOCAL_ONLY"'"#
+        )),
+        "{current}"
+    );
+    check_vault(&sb, &vault).assert_success("escaped YAML frontmatter remains valid");
+}
+
+#[test]
+fn vault_v2_knowledge_uses_topic_and_playbook_soft_budgets() {
+    let sb = TestSandbox::new("v2-budgets");
+    let vault = sb.init_vault_with_demo("vault");
+    let global = vault.join(DIR_GLOBAL);
+    let project = vault.join(DIR_PROJECTS).join("demo");
+    let metadata = "---\nsummary: Topic-specific knowledge.\nread_when:\n  - Investigating a regression.\n---\n";
+    for (note, moc, target, budget) in [
+        (
+            global.join("stack/rust.md"),
+            global.join("README.md"),
+            "[[stack/rust]]",
+            150,
+        ),
+        (
+            global.join("playbooks/release.md"),
+            global.join("README.md"),
+            "[[playbooks/release]]",
+            250,
+        ),
+        (
+            project.join("pitfalls/runtime.md"),
+            project.join("pitfalls/README.md"),
+            "[[runtime]]",
+            150,
+        ),
+    ] {
+        append_line(&moc, target);
+        // Metadata is five lines. Exactly the budget is valid.
+        let allowed = format!("{metadata}{}", "Body\n".repeat(budget - 5));
+        write_file(&note, &allowed);
+        check_vault(&sb, &vault).assert_success("exact soft budget is allowed");
+        append_line(&note, "Over budget");
+        let strict = check_vault(&sb, &vault);
+        strict.assert_failure("strict rejects a soft budget warning");
+        assert!(
+            strict
+                .combined()
+                .contains(&format!("soft budget ({budget})")),
+            "{}",
+            strict.combined()
+        );
+        let permissive = sb.run_manakit([
+            OsStr::new("vault"),
+            OsStr::new("check"),
+            OsStr::new("--root"),
+            vault.as_os_str(),
+        ]);
+        permissive.assert_success("non-strict reports warning without failure");
+        assert!(
+            permissive.combined().contains("0 error(s), 1 warning(s)"),
+            "{}",
+            permissive.combined()
+        );
+        write_file(&note, &allowed);
+    }
 }

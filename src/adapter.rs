@@ -14,7 +14,7 @@ use crate::{templates, vault};
 mod toml;
 
 type Result<T> = std::result::Result<T, String>;
-const ATTACH_HELP: &str = "manakit attach --repo <path> --project-slug <slug> [--vault <path>] [--workspace-home <path>]\n  [--project-id <id>] [--privacy-tier <cloud-ok|LOCAL_ONLY|local-only>]\n  [--private-vault <path>] [--specs-authority <repo|vault>] [--no-context-sync]\nDefaults: cloud-ok, repo; existing fields are retained when omitted.\nVault: --vault > existing binding > config.json > <workspace_home>/Cloud.\nNew project_id defaults to project-slug; manakit_version records this CLI version.\n";
+const ATTACH_HELP: &str = "manakit attach --repo <path> --project-slug <slug> [--vault <path>] [--workspace-home <path>]\n  [--project-id <id>] [--privacy-tier <cloud-ok|LOCAL_ONLY|local-only>]\n  [--private-vault <path>] [--specs-authority <repo>] [--no-context-sync]\nDefaults: cloud-ok, repo; existing fields are retained when omitted.\nVault: --vault > existing binding > config.json > <workspace_home>/Cloud.\nNew project_id defaults to project-slug; manakit_version records this CLI version.\n";
 const ADAPTER_HELP: &str = "manakit adapter install --host <codex|agy|all> --target <repo>\n  [--manakit-bin <path>] [--workernel-mcp-bin <path>] [--force]\nmanakit adapter doctor --target <repo> [--host <codex|agy|all>] [--workspace-home <path>] [--json]\nInstall writes only repository-local files. Doctor checks configured commands without executing them.\n";
 const CONTRACT_KEYS: &[&str] = &[
     "project_slug",
@@ -225,8 +225,8 @@ pub(crate) fn validate_contract(fields: &BTreeMap<String, String>) -> Result<()>
     if !["cloud-ok", "LOCAL_ONLY"].contains(&fields["privacy_tier"].as_str()) {
         return Err("Invalid privacy_tier".into());
     }
-    if !["repo", "vault"].contains(&fields["specs_authority"].as_str()) {
-        return Err("Invalid specs_authority".into());
+    if fields["specs_authority"] != "repo" {
+        return Err("Invalid specs_authority: coding projects require repo".into());
     }
     if fields["privacy_tier"] == "LOCAL_ONLY" && !fields.contains_key("local_private_vault_path") {
         return Err("LOCAL_ONLY requires local_private_vault_path".into());
@@ -355,7 +355,12 @@ pub fn attach(args: &[String], out: &mut impl Write) -> Result<i32> {
     } else {
         // An empty directory is not a Vault even though the generic checker
         // has no Markdown files to reject there.
-        for required in ["AGENTS.md", "Dashboard.md", "20 - 🚀 Projects"] {
+        for required in [
+            "AGENTS.md",
+            "Dashboard.md",
+            "10 - 🧠 Global/README.md",
+            "20 - 🚀 Projects",
+        ] {
             if !cloud.join(required).exists() {
                 return Err(format!("Invalid vault: missing {required}"));
             }

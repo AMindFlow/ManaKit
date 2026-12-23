@@ -881,16 +881,18 @@ fn validate_project_contract(root: &Path, result: &mut CheckResult) -> Result<()
                 .push(format!("manakit.toml: missing or invalid '{key}'"));
         }
     }
-    for (key, allowed) in [
-        ("privacy_tier", ["cloud-ok", "LOCAL_ONLY"]),
-        ("specs_authority", ["repo", "vault"]),
-    ] {
-        if let Some(value) = values.get(key) {
-            if !allowed.contains(&value.as_str()) {
-                result
-                    .errors
-                    .push(format!("manakit.toml: invalid {key} '{value}'"));
-            }
+    if let Some(value) = values.get("specs_authority") {
+        if value != "repo" {
+            result.errors.push(format!(
+                "manakit.toml: invalid specs_authority '{value}'; coding projects require repo"
+            ));
+        }
+    }
+    if let Some(value) = values.get("privacy_tier") {
+        if !matches!(value.as_str(), "cloud-ok" | "LOCAL_ONLY") {
+            result
+                .errors
+                .push(format!("manakit.toml: invalid privacy_tier '{value}'"));
         }
     }
     let Some(tier) = values.get("privacy_tier") else {

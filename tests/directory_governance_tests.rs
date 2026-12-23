@@ -339,11 +339,11 @@ fn assert_rendered_project(
     }
 
     let expected_code_str = p(expected_code_path);
-    let readme = fs::read_to_string(project_dir.join("wiki/README.md"))
-        .expect("read rendered wiki/README.md");
+    let readme =
+        fs::read_to_string(project_dir.join("README.md")).expect("read rendered README.md");
     assert!(
         readme.contains(&format!("`{expected_code_str}`")),
-        "expected wiki/README.md to contain `{expected_code_str}`:\n{readme}"
+        "expected README.md to contain `{expected_code_str}`:\n{readme}"
     );
 
     let quoted_code_str = format!("'{}'", expected_code_str.replace('\'', "'\\''"));
@@ -356,8 +356,8 @@ fn assert_rendered_project(
 
     if is_private {
         assert!(
-            readme.contains("`LOCAL_ONLY`") && !readme.contains("cloud-ok"),
-            "private wiki/README.md must declare LOCAL_ONLY without cloud-ok:\n{readme}"
+            readme.contains("privacy_tier: LOCAL_ONLY") && !readme.contains("cloud-ok"),
+            "private README.md must declare LOCAL_ONLY without cloud-ok:\n{readme}"
         );
         assert!(
             current.contains("privacy_tier: LOCAL_ONLY") && !current.contains("cloud-ok"),
@@ -365,8 +365,8 @@ fn assert_rendered_project(
         );
     } else {
         assert!(
-            readme.contains("`cloud-ok`"),
-            "cloud wiki/README.md must declare cloud-ok:\n{readme}"
+            readme.contains("privacy_tier: cloud-ok"),
+            "cloud README.md must declare cloud-ok:\n{readme}"
         );
         assert!(
             current.contains("privacy_tier: cloud-ok"),
@@ -886,7 +886,7 @@ fn code_path_template_rendering_default_configured_and_explicit_cloud_and_privat
 
     // Inspect _template files themselves for clean {{CODE_PATH}} and zero hardcoding.
     let tpl_readme =
-        fs::read_to_string(cloud.join(DIR_PROJECTS).join("_template/wiki/README.md")).unwrap();
+        fs::read_to_string(cloud.join(DIR_PROJECTS).join("_template/README.md")).unwrap();
     let tpl_current = fs::read_to_string(
         cloud
             .join(DIR_PROJECTS)
@@ -894,7 +894,7 @@ fn code_path_template_rendering_default_configured_and_explicit_cloud_and_privat
     )
     .unwrap();
     for (name, content) in [
-        ("_template/wiki/README.md", &tpl_readme),
+        ("_template/README.md", &tpl_readme),
         ("_template/handoffs/CURRENT.md", &tpl_current),
     ] {
         assert!(
@@ -1120,6 +1120,48 @@ fn private_project_lazily_creates_default_or_configured_vault_with_zero_cloud_wr
             "private project init must not modify Cloud vault"
         );
         sb.assert_absent_workspace_leaves(&ws, &["Codesktop", "Cleanroom"]);
+    }
+}
+
+#[test]
+fn cloud_init_rejects_overlap_with_declared_private_vaults_before_creating_anything() {
+    for source in ["default", "configured", "explicit"] {
+        let sb = TestSandbox::new("cloud-private-overlap");
+        let private = match source {
+            "default" => sb.default_workspace().join("Vault"),
+            "configured" => {
+                let path = sb.path("custom/private");
+                sb.write_config_paths(&[("local_private_vault_path", &path)]);
+                path
+            }
+            _ => sb.path("explicit/private"),
+        };
+        for root in [
+            private.clone(),
+            private.join("child"),
+            private.parent().unwrap().to_path_buf(),
+        ] {
+            let before = collect_relative_files(&sb.root);
+            let mut cmd = sb.manakit_cmd();
+            cmd.args([
+                "vault",
+                "init",
+                "--vault",
+                p(&root),
+                "--new-project",
+                "demo",
+            ]);
+            if source == "explicit" {
+                cmd.args(["--private-vault", p(&private)]);
+            }
+            run_cmd(cmd).assert_failure("cloud init must not overlap private vault");
+            assert_eq!(collect_relative_files(&sb.root), before);
+            assert!(
+                !root.exists(),
+                "must not create an overlapping cloud directory"
+            );
+            assert!(!private.exists(), "must not create the private vault");
+        }
     }
 }
 
@@ -1977,7 +2019,7 @@ fn cross_review_regressions_parent_dir_cloud_containment_cli_validation_and_shel
         .assert_success("vault init from nested subdir must honor repo manakit.toml binding");
     assert!(bound_vault
         .join(DIR_PROJECTS)
-        .join("nested-proj/AGENTS.md")
+        .join("nested-proj/README.md")
         .is_file());
     assert!(
         !ws.join("Cloud").exists(),

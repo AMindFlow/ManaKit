@@ -30,8 +30,9 @@ Intel 将以上两处 `arm64` 换为 `x86_64`。校验成功后，将解压得�
 ## 核心职责
 
 1. **零依赖项目治理 CLI（继承并升级 `managit`）**：提供仓库治理骨架初始化、受管 Markdown frontmatter / 相对链接 / 篇幅预算防漂移检查（`manakit check`）及可选远端 GitHub 规则集探测与配置（`manakit remote`）。
-2. **双模兼容 `00~99` Obsidian Vault 初始化与校验（`manakit vault init/check`）**：
+2. **编码项目 Vault v2 双模对称初始化与校验（`manakit vault init/check`）**：
    - 支持用户自定义任意本地挂载云盘路径（`vault_path`，如 Google Drive / iCloud / NFS / SMB），开箱生成 `Dashboard.md`、`00 - 📪 Inbox/`、`10 - 🧠 Global/`、`20 - 🚀 Projects/`、`90 - 📦 Archive/`、`99 - 📎 Attachments/` 渐进披露知识库。
+   - 云库与按需创建的 `LOCAL_ONLY` 私库均具有独立的全局知识区 `10 - 🧠 Global/` 及全局提案区 `00 - 📪 Inbox/proposals/`。私有项目严禁向云库及云同步目录写入或同步；规格权威固定为 `specs_authority = "repo"`，规格和路线图分别维护在业务仓 `docs/specs/` 和 `docs/project/roadmap.md`。
    - **双模无缝兼容**：纯 Harness 模式维护全局偏好（`10 - 🧠 Global/`）与人类交接笔记（`handoffs/CURRENT.md`）；`WorKernel` 受控模式在 `_workernel/` 写入不可变机器账本并单向覆盖派生 `handoffs/CURRENT.md`，校验三跳渐进披露、`<=20` 行 Frontmatter、零孤儿文件与 `PRIVACY_TIER` 隐私分流。
 3. **版本化通用工程方法论（`conventions/`）**：分离通用工作规范（GitHub Flow、SDD、Oracle-first 验证、风险分级、文档治理）与具体项目私有知识。
 4. **双宿主原生接入与子代理驯化套件（`adapters/{codex,agy}/`）**：为 `Codex` 与 `Antigravity (AGY)` 提供 `PreToolUse` / `SubagentStart` / `SubagentStop` 拦截钩子、MCP Server 注册配置及精简操作技能，使宿主在保留原生 Subagent UI 追踪体验的同时受 `WorKernel` 物理围栏保护。
@@ -45,4 +46,4 @@ Intel 将以上两处 `arm64` 换为 `x86_64`。校验成功后，将解压得�
 
 ## 许可证
 
-本项目采用 [`MIT + NO CLAUDE License (MITNC-1.0)`](LICENSE)（`SPDX-License-Identifier: LicenseRef-MITNC-1.0`）。
+本项目采用 [`MITNC-1.0`](LICENSE)（`SPDX-License-Identifier: LicenseRef-MITNC-1.0`）。

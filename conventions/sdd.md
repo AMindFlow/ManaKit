@@ -14,6 +14,7 @@ read_when:
 - 从公开行为独立定义测试判定依据、样例、失败条件及命令，并关联需求编号。
 - 实现只覆盖已授权范围；接口或语义发生变化时先解决规格差异。
 - 验收通过且合入后将生效规格晋升到 `docs/specs/official/`；被替代规格归入 `docs/specs/superseded/`。
-- 长期事实只保留一个权威出处，遵循双速知识同步律（Two-Speed Sync）：偏好、踩坑、规格与规范更改当轮即时落盘（Vault 提案经 `vault.propose` 投递，`LOCAL_ONLY` 项目硬阻断写入云端全局 `00 - 📪 Inbox/proposals/`），交接文档（`handoff.md` / `CURRENT.md`）仅在转手、推送或里程碑切换时延后更新，并在交付报告附带《四类即时知识同步回执》（无新增标 `none`）。
+- CoCo 仅面向编码项目，`specs_authority = "repo"`。规格与路线图分别以 Git 仓库 `docs/specs/` 与 `docs/project/roadmap.md` 为单一权威源。Vault v2 由全局 MOC `10 - 🧠 Global/README.md` 和项目 `README.md` 路由长期知识。
+- 长期事实只保留一个权威出处，遵循双速知识同步律（Two-Speed Sync）：偏好、踩坑、规格与规范更改当轮即时落盘（Vault 提案经 `vault.propose` 投递，偏好进入活动库 `00 - 📪 Inbox/proposals/`，踩坑与架构权衡经项目 `inbox/` 指向 `pitfalls/<domain>.md` 或 `adr/`。`LOCAL_ONLY` 使用独立私库的 `10 - 🧠 Global/`、`00 - 📪 Inbox/proposals/`，硬阻断云库写入与同步），交接文档（`handoff.md` / `CURRENT.md`）仅在转手、推送或里程碑切换时延后更新，并在交付报告附带《四类即时知识同步回执》（无新增标 `none`）。
 
 本规范遵循 `MITNC-1.0`；自动化实现和审查仅路由至 Gemini 与 Codex。

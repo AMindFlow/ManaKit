@@ -168,9 +168,9 @@ impl Fx {
     fn seed(&self, root: &Path, label: &str) {
         for (path, tag) in [
             ("AGENTS.md".into(), "ROOT"),
-            (format!("{GLOBAL}/00-Index.md"), "GLOBAL"),
-            (format!("{PROJECT}/AGENTS.md"), "PROJECT"),
-            (format!("{PROJECT}/wiki/README.md"), "WIKI"),
+            (format!("{GLOBAL}/README.md"), "GLOBAL"),
+            (format!("{PROJECT}/README.md"), "PROJECT"),
+            (format!("{PROJECT}/pitfalls/README.md"), "PITFALLS"),
             (format!("{PROJECT}/handoffs/CURRENT.md"), "CURRENT"),
         ] {
             let target = root.join(path);
@@ -220,7 +220,7 @@ fn attach_syncs_seeds_and_opt_out_preserves_existing_mirror() {
     for value in ["demo", "cloud-ok", "cloud", "max_hops"] {
         assert!(index.contains(value), "{index}");
     }
-    for tag in ["ROOT", "GLOBAL", "PROJECT", "WIKI", "CURRENT"] {
+    for tag in ["ROOT", "GLOBAL", "PROJECT", "PITFALLS", "CURRENT"] {
         assert!(f.text().contains(&format!("CLOUD-{tag}")));
     }
     for name in files.keys().filter(|n| n.as_str() != "INDEX.md") {
@@ -245,13 +245,39 @@ fn attach_syncs_seeds_and_opt_out_preserves_existing_mirror() {
 }
 
 #[test]
+fn context_sync_rejects_legacy_vault_spec_authority_without_refreshing() {
+    let f = Fx::new();
+    successful(f.attach("cloud-ok", false));
+    let before = f.mirror_files();
+    let manifest = f.repo.join("manakit.toml");
+    let text = fs::read_to_string(&manifest).unwrap();
+    let legacy = text.replace("specs_authority = \"repo\"", "specs_authority = \"vault\"");
+    assert_ne!(legacy, text);
+    put(manifest, &legacy);
+    let result = f.sync(None);
+    let diagnostics = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(
+        !result.status.success()
+            && diagnostics.contains("specs_authority")
+            && diagnostics.contains("repo"),
+        "{diagnostics}"
+    );
+    assert_eq!(before, f.mirror_files());
+    assert!(!f.private.exists());
+}
+
+#[test]
 fn wikilinks_follow_only_allowed_roots_and_configured_hops() {
     let f = Fx::new();
     successful(f.attach("cloud-ok", true));
     f.seed(&f.cloud, "SEED");
     put(
-        f.cloud.join(format!("{GLOBAL}/00-Index.md")),
-        "# Global\n[[one]]\n",
+        f.cloud.join(format!("{GLOBAL}/README.md")),
+        "# Global\n[[stack/one]]\n",
     );
     for (name, body) in [
         ("one", "HOP_ONE\n[[two]]\n"),
@@ -259,18 +285,35 @@ fn wikilinks_follow_only_allowed_roots_and_configured_hops() {
         ("three", "HOP_THREE\n[[four]]\n"),
         ("four", "HOP_FOUR\n"),
     ] {
-        put(f.cloud.join(format!("{GLOBAL}/{name}.md")), body);
+        put(f.cloud.join(format!("{GLOBAL}/stack/{name}.md")), body);
     }
-    put(f.cloud.join(format!("{PROJECT}/wiki/README.md")), "# Wiki\n[[allowed]]\n[[../handoffs/unseeded]]\n[[../../other/wiki/leak]]\n[[_workernel/leak]]\n[[quick-captures/leak]]\n[[../../../99 - 📎 Attachments/leak]]\n[[../../../90 - 📦 Archive/leak]]\n");
     put(
-        f.cloud.join(format!("{PROJECT}/wiki/allowed.md")),
-        "ALLOWED_WIKI\n",
+        f.cloud.join(format!("{PROJECT}/README.md")),
+        "# Hub\n[[pitfalls/README]]\n[[handoffs/CURRENT]]\n[[inbox/proposal]]\n[[_workernel/secret]]\n[[../other/README]]\n[[../../00 - 📪 Inbox/proposals/secret]]\n",
+    );
+    put(
+        f.cloud.join(format!("{PROJECT}/pitfalls/README.md")),
+        "# Pitfalls\n[[rust]]\n[[../handoffs/unseeded]]\n[[../handoffs/archive/secret]]\n[[../../other/pitfalls/leak]]\n[[_workernel/leak]]\n[[inbox/leak]]\n[[quick-captures/leak]]\n[[../../../99 - 📎 Attachments/leak]]\n[[../../../90 - 📦 Archive/leak]]\n",
+    );
+    put(
+        f.cloud.join(format!("{PROJECT}/pitfalls/rust.md")),
+        "ALLOWED_PITFALL\n[[../adr/decision]]\n[[README]]\n",
+    );
+    put(
+        f.cloud.join(format!("{PROJECT}/adr/decision.md")),
+        "ALLOWED_ADR\n[[../README]]\n[[../handoffs/CURRENT]]\n",
     );
     for rel in [
+        format!("{PROJECT}/inbox/proposal.md"),
+        format!("{PROJECT}/_workernel/secret.md"),
         format!("{PROJECT}/handoffs/unseeded.md"),
-        "20 - 🚀 Projects/other/wiki/leak.md".into(),
-        format!("{PROJECT}/wiki/_workernel/leak.md"),
-        format!("{PROJECT}/wiki/quick-captures/leak.md"),
+        format!("{PROJECT}/handoffs/archive/secret.md"),
+        "20 - 🚀 Projects/other/README.md".into(),
+        "20 - 🚀 Projects/other/pitfalls/leak.md".into(),
+        format!("{PROJECT}/pitfalls/_workernel/leak.md"),
+        format!("{PROJECT}/pitfalls/inbox/leak.md"),
+        format!("{PROJECT}/pitfalls/quick-captures/leak.md"),
+        "00 - 📪 Inbox/proposals/secret.md".into(),
         "99 - 📎 Attachments/leak.md".into(),
         "90 - 📦 Archive/leak.md".into(),
     ] {
@@ -281,7 +324,8 @@ fn wikilinks_follow_only_allowed_roots_and_configured_hops() {
         successful(f.sync(Some(hops)));
         let text = f.text();
         assert_eq!(text.contains("HOP_ONE"), hops != "0");
-        assert_eq!(text.contains("ALLOWED_WIKI"), hops != "0");
+        assert_eq!(text.contains("ALLOWED_PITFALL"), hops != "0");
+        assert_eq!(text.contains("ALLOWED_ADR"), hops == "3" || hops == "4");
         assert_eq!(text.contains("HOP_TWO"), (hops == "3" || hops == "4"));
         assert_eq!(text.contains("HOP_THREE"), (hops == "3" || hops == "4"));
         assert_eq!(text.contains("HOP_FOUR"), hops == "4");
@@ -290,10 +334,11 @@ fn wikilinks_follow_only_allowed_roots_and_configured_hops() {
             !text.contains("[["),
             "wikilinks must become inert pointers: {text}"
         );
-        assert!(text.contains("pointer: one"), "{text}");
+        assert!(text.contains("pointer: stack/one"), "{text}");
     }
     successful(f.sync(None));
     assert!(f.text().contains("HOP_THREE"));
+    assert!(f.text().contains("ALLOWED_ADR"));
     assert!(
         !f.text().contains("HOP_FOUR"),
         "default traversal is three hops"
@@ -309,8 +354,16 @@ fn privacy_tier_selects_exactly_one_source_and_local_repo_cannot_be_cloud_synced
         f.seed(&f.private, "PRIVATE_SOURCE");
         successful(f.sync(None));
         let text = f.text();
-        assert_eq!(text.contains("CLOUD_SOURCE-ROOT"), tier == "cloud-ok");
-        assert_eq!(text.contains("PRIVATE_SOURCE-ROOT"), tier == "LOCAL_ONLY");
+        for tag in ["ROOT", "GLOBAL", "PROJECT", "PITFALLS", "CURRENT"] {
+            assert_eq!(
+                text.contains(&format!("CLOUD_SOURCE-{tag}")),
+                tier == "cloud-ok"
+            );
+            assert_eq!(
+                text.contains(&format!("PRIVATE_SOURCE-{tag}")),
+                tier == "LOCAL_ONLY"
+            );
+        }
         let index = fs::read_to_string(f.mirror().join("INDEX.md")).unwrap();
         assert!(index.contains(if tier == "cloud-ok" {
             "cloud"
@@ -357,11 +410,11 @@ fn refresh_removes_stale_content_keeps_sources_and_uses_read_only_files() {
     successful(f.attach("cloud-ok", true));
     f.seed(&f.cloud, "ORIGINAL");
     put(
-        f.cloud.join(format!("{GLOBAL}/00-Index.md")),
-        "# Global\n[[stale]]\n",
+        f.cloud.join(format!("{GLOBAL}/README.md")),
+        "# Global\n[[stack/stale]]\n",
     );
     put(
-        f.cloud.join(format!("{GLOBAL}/stale.md")),
+        f.cloud.join(format!("{GLOBAL}/stack/stale.md")),
         "STALE_LINKED_PAYLOAD\n",
     );
     successful(f.sync(None));
@@ -375,7 +428,7 @@ fn refresh_removes_stale_content_keeps_sources_and_uses_read_only_files() {
     );
     put(f.cloud.join("AGENTS.md"), "# REPLACEMENT_SOURCE\n");
     put(
-        f.cloud.join(format!("{GLOBAL}/00-Index.md")),
+        f.cloud.join(format!("{GLOBAL}/README.md")),
         "# Global without stale link\n",
     );
     successful(f.sync(None));
@@ -387,7 +440,7 @@ fn refresh_removes_stale_content_keeps_sources_and_uses_read_only_files() {
         "unreferenced mirror files must be removed"
     );
     assert!(
-        f.cloud.join(format!("{GLOBAL}/stale.md")).is_file(),
+        f.cloud.join(format!("{GLOBAL}/stack/stale.md")).is_file(),
         "refresh must retain vault source"
     );
     assert_eq!(
@@ -422,14 +475,18 @@ fn symlink_targets_never_enter_mirror() {
     put(f.root.join("outside.md"), "SYMLINK_SECRET\n");
     symlink(
         f.root.join("outside.md"),
-        f.cloud.join(format!("{GLOBAL}/linked.md")),
+        f.cloud.join(format!("{GLOBAL}/stack/linked.md")),
     )
     .unwrap();
-    symlink(&f.private, f.cloud.join(format!("{GLOBAL}/linked-dir"))).unwrap();
+    symlink(
+        &f.private,
+        f.cloud.join(format!("{GLOBAL}/stack/linked-dir")),
+    )
+    .unwrap();
     put(f.private.join("secret.md"), "SYMLINK_SECRET\n");
     put(
-        f.cloud.join(format!("{GLOBAL}/00-Index.md")),
-        "# Global\n[[linked]]\n[[linked-dir/secret]]\n",
+        f.cloud.join(format!("{GLOBAL}/README.md")),
+        "# Global\n[[stack/linked]]\n[[stack/linked-dir/secret]]\n",
     );
     successful(f.sync(None));
     assert!(!f.text().contains("SYMLINK_SECRET"));
@@ -655,6 +712,8 @@ fn forbidden_directories_are_case_insensitive() {
     let mut index = String::from("# Global\n");
     for directory in [
         "_WORKERNEL",
+        "InBoX",
+        "HaNdOfFs/ArChIvE",
         ".GIT",
         "Quick-Captures",
         "99 - 📎 ATTACHMENTS",
@@ -667,36 +726,35 @@ fn forbidden_directories_are_case_insensitive() {
         );
         index.push_str(&format!("[[{directory}/secret]]\n"));
     }
-    put(f.cloud.join(GLOBAL).join("00-Index.md"), &index);
+    put(f.cloud.join(GLOBAL).join("README.md"), &index);
     successful(f.sync(None));
     assert!(!f.text().contains("CASE_FOLDED_SECRET"));
 }
 
 #[test]
 fn cross_review_context_sync_security_regressions() {
-    // 1. [[.]] and [[..]] must never escape wiki/ or 10 - 🧠 Global/ to wiki.md / Global.md.
+    // 1. Directory links cannot escape their directory roots by acquiring a .md suffix.
     let f = Fx::new();
     successful(f.attach("cloud-ok", true));
+    for rel in [
+        format!("{PROJECT}/pitfalls.md"),
+        format!("{PROJECT}/adr.md"),
+        format!("{PROJECT}.md"),
+        format!("{GLOBAL}.md"),
+    ] {
+        put(f.cloud.join(rel), "ESCAPED_DIRECTORY_SECRET");
+    }
     put(
-        f.cloud.join(PROJECT).join("wiki.md"),
-        "ESCAPED_WIKI_MD_SECRET",
+        f.cloud.join(PROJECT).join("README.md"),
+        "# Hub\n[[.]]\n[[pitfalls]]\n[[adr]]\n",
     );
     put(
-        f.cloud.join("10 - 🧠 Global.md"),
-        "ESCAPED_GLOBAL_MD_SECRET",
+        f.cloud.join(PROJECT).join("pitfalls/README.md"),
+        "# Pitfalls\n[[.]]\n[[..]]\n[[../pitfalls]]\n[[../adr]]\n",
     );
-    put(
-        f.cloud.join(PROJECT).join("wiki/README.md"),
-        "# Hub\n[[.]]\n[[../wiki]]\n",
-    );
-    put(
-        f.cloud.join(GLOBAL).join("00-Index.md"),
-        "# Global\n[[.]]\n",
-    );
+    put(f.cloud.join(GLOBAL).join("README.md"), "# Global\n[[.]]\n");
     successful(f.sync(None));
-    let mirror = f.text();
-    assert!(!mirror.contains("ESCAPED_WIKI_MD_SECRET"));
-    assert!(!mirror.contains("ESCAPED_GLOBAL_MD_SECRET"));
+    assert!(!f.text().contains("ESCAPED_DIRECTORY_SECRET"));
 
     // 2. Stale .context-*.tmp file left from an interrupted sync is cleanly reaped.
     put(f.repo.join(".coco-context/.context-99999-0.tmp"), "stale");
@@ -777,4 +835,51 @@ fn cross_review_context_sync_security_regressions() {
             String::from_utf8_lossy(&out.stdout)
         );
     }
+
+    // 7. A valid project literally named `inbox` still syncs its linked pitfalls while excluding its own inbox/.
+    let f_inbox = Fx::new();
+    successful(f_inbox.run(&[
+        "vault",
+        "init",
+        "--vault",
+        f_inbox.cloud.to_str().unwrap(),
+        "--new-project",
+        "inbox",
+        "--code-path",
+        f_inbox.repo.to_str().unwrap(),
+    ]));
+    put(
+        f_inbox
+            .cloud
+            .join("20 - 🚀 Projects/inbox/pitfalls/README.md"),
+        "---\nsummary: Inbox project pitfalls.\n---\n- [[runtime]]\n- [[../inbox/pending]]\n",
+    );
+    put(
+        f_inbox
+            .cloud
+            .join("20 - 🚀 Projects/inbox/pitfalls/runtime.md"),
+        "---\nsummary: Runtime.\nread_when:\n  - Runtime\n---\nINBOX_SLUG_PITFALL_VISIBLE\n",
+    );
+    put(
+        f_inbox
+            .cloud
+            .join("20 - 🚀 Projects/inbox/inbox/pending.md"),
+        "---\naction: create\nsource_harness: agy\nsource_device: dev\nproject: inbox\nsuggested_target: pitfalls/runtime.md\ncreated: 2026-12-23\nsummary: Pending proposal.\nread_when:\n  - Reviewing inbox proposals.\n---\nINBOX_PROPOSAL_HIDDEN\n",
+    );
+    successful(f_inbox.run(&[
+        "attach",
+        "--repo",
+        f_inbox.repo.to_str().unwrap(),
+        "--project-slug",
+        "inbox",
+        "--vault",
+        f_inbox.cloud.to_str().unwrap(),
+        "--privacy-tier",
+        "cloud-ok",
+        "--specs-authority",
+        "repo",
+    ]));
+    let synced = f_inbox.text();
+    assert!(synced.contains("INBOX_SLUG_PITFALL_VISIBLE"), "{synced}");
+    assert!(!synced.contains("INBOX_PROPOSAL_HIDDEN"), "{synced}");
 }

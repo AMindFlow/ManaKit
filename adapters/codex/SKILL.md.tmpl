@@ -21,21 +21,21 @@ Cleanroom 检查 / 清理：`workernel cleanroom status` / `workernel cleanroom 
 
 ## Knowledge Vault 会话启动
 
-Codex CLI、Codex Desktop 与 AGY CLI 每次会话先读 `manakit.toml` 的 `project_slug`、`privacy_tier`、`specs_authority`。
+Codex CLI、Codex Desktop 与 AGY CLI 每次会话先读 `manakit.toml` 的 `project_slug`、`privacy_tier`、`specs_authority`。CoCo 只面向编码项目，`specs_authority = "repo"`，规格与路线图分别以 Git 仓库的 `docs/specs/`、`docs/project/roadmap.md` 为单一权威源。
 优先用 `workernel` MCP `vault.read` 实时读取附加 Cloud / Local Knowledge Vault，避免宿主文件沙箱限制；不可用时读 `.coco-context/INDEX.md`。
-`cloud-ok` 使用 `vault_path`；`LOCAL_ONLY` 仅使用 `local_private_vault_path`，禁止云库回退。
-从库根规则、全局索引及当前项目规则、wiki 索引和 CURRENT 交接进入，相关链接最多追踪 3 跳；先预览最多 20 行 frontmatter，再按 `read_when` 读取正文。
+`cloud-ok` 使用 `vault_path`；`LOCAL_ONLY` 仅使用 `local_private_vault_path`，其本地 `10 - 🧠 Global/` 与 `00 - 📪 Inbox/proposals/` 独立于云库，禁止云库回退、写入或同步。
+从库根 `AGENTS.md`、`10 - 🧠 Global/README.md`、当前项目 `README.md`、`pitfalls/README.md` 与 `handoffs/CURRENT.md` 进入。仅追踪活动库全局知识、当前项目枢纽、踩坑分片与 `adr/` 及当前交接的相关链接，最多 3 跳；先预览最多 20 行 frontmatter，再按 `read_when` 读取正文。
 `manakit attach` 默认同步只读镜像；手动刷新用 `manakit context sync --repo .`。禁止直接写 `.coco-context/`；新偏好与踩坑即时通过 `vault.propose` 提报。
 
 ## Two-Speed Knowledge Sync（双速知识同步）
 
 以下四类知识在出现当轮即时同步：
 - 人类偏好与纠正：通过 `vault.propose` 受控提案通道提交至 `00 - 📪 Inbox/proposals/`。
-- 已验证踩坑与架构权衡：通过 `vault.propose` 提交至 `20 - 🚀 Projects/<slug>/inbox/`。
-- 规格变更：同步至 `specs_authority` 指定的权威源。
+- 已验证踩坑与架构权衡：通过 `vault.propose` 提交至 `20 - 🚀 Projects/<slug>/inbox/`（目标 `pitfalls/<domain>.md` 或 `adr/`）。
+- 规格变更：当轮更新 Git 仓库的 `docs/specs/`。
 - 规范与工作流变更：同步至 `AGENTS.md` / `docs/workflow/`；跨项目个人通用规范通过 `vault.propose` 提报全局 `proposals/`。
 
-`LOCAL_ONLY` 禁止写入云端全局 `proposals/`，提案仅进入本地私有 Vault 的受控通道。
+`LOCAL_ONLY` 提案仅进入私有 Vault 的 `00 - 📪 Inbox/proposals/` 或当前私有项目 `inbox/`，严禁写入云库及云同步目录。
 `docs/.agent/handoff.md`、`handoffs/CURRENT.md`、`docs/project/current-state.md` 与 `docs/project/overview.md` 属于延后同步项，
 仅在转手交接、跨设备切换、会话收尾或里程碑切换时更新；日常单会话编码无需每轮刷新。
 交付报告必须附带《四类即时知识同步回执》，逐项列明上述四类同步结果；无新增的类别显式填写 `none`。
