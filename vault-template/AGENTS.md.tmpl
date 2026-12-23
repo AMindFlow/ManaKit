@@ -1,65 +1,63 @@
-# AGENTS.md — 双模知识库（Bare Harness + CoCo-WorKernel）全局总控协议
+# AGENTS.md — Vault v2 双模全局协议
 
-本目录是跨设备（多台 Mac）、跨 AI Harness（`Codex` / `Antigravity (agy)` / `DSH` / `pi`）共享的外部知识库（通过本地挂载云盘目录同步，纯 Markdown + 受控机器账本，严禁在库根初始化 `.git`）。本库原生兼容**“不接 `CoCo` 的裸 Harness 日常知识沉淀”**与**“接入 `CoCo-WorKernel` 的强受控并行开发”**两种模式。
+本库面向编码项目，支持裸 Harness 与 CoCo-WorKernel 受控模式；仅使用本根协议。Vault 保存跨项目长期记忆、项目知识和交接，代码仓保存权威规格与路线图。禁止在库根初始化 `.git`。
 
-## 1. 一级目录地图与双模权限边界
-| 目录 | 裸 Harness 模式（约定级 / 可选只读挂载） | `CoCo-WorKernel` 模式（OS 围栏 + 内核代理强制） | 定位 |
-| :--- | :--- | :--- | :--- |
-| `00 - 📪 Inbox/` | `proposals/` 仅新建；`quick-captures/` 只读不主动写 | `proposals/` 经受控接口 `RENAME_EXCL` 只新建；`quick-captures/` 默认物理禁读 | 全局待审提案缓冲与人类随记 |
-| `10 - 🧠 Global/` | **整目录只读**（先读 `00-Index.md` 按需加载） | **内核硬只读**（子代理零直连，仅注入 `.coco-context/` 命中切片） | 跨项目个人长期记忆与偏好进化 |
-| `20 - 🚀 Projects/<proj>/` | `wiki/` 只读；`inbox/` 只新建；`handoffs/CURRENT.md` 直接更新 | `wiki/` 硬只读；`inbox/` `RENAME_EXCL` 只新建；`_workernel/` 内核专写并单向投影 `CURRENT.md` | 按项目自包含知识与跨机交接空间 |
-| `90 - 📦 Archive/` | **只读归档**（默认不检索） | **硬只读**（默认不检索、不注入） | 已完结项目与被替代的上一版正式文档 |
-| `99 - 📎 Attachments/` | **禁止目录扫描**（仅按笔记显式路径单文件只读） | **禁止目录扫描**（默认不向子代理注入二进制附件） | 截图、架构图、PDF 等附件 |
+## 1. 目录边界
 
-## 2. 按需发现与三跳阅读法
-严禁一次性扫描整个 Vault 或整目录批量读取正文：
-1. **定位项目与权威源**：根据当前代码仓 `manakit.toml` / 根 `AGENTS.md` 与项目 `20 - 🚀 Projects/<proj>/AGENTS.md` 核对 `privacy_tier`（冲突时拒绝启动并按更严 `LOCAL_ONLY` 兜底）及 `specs_authority`（`"repo"` 默认以代码仓 `docs/specs/` 为准；`"vault"` 以 `wiki/specs/` 为准，禁止双写）。
-2. **恢复现场**：读取 `20 - 🚀 Projects/<proj>/handoffs/CURRENT.md` 与 `wiki/README.md`（在 `CoCo-WorKernel` 恢复流程中，内核以远端 Git 租约与 `_workernel/checkpoints/CP-*.json` 为机器权威源，`CURRENT.md` 供人类与裸 Harness 应急只读接手）。
-3. **翻目录预览**：对候选文档先做 **≤20 行安全预览**（确认首行 `---`，遇闭合 `---` 即停；禁用整文件通读），仅加载 `read_when` 命中的正文。目录索引与文内链接仅用于识别下一批候选，不授权批量通读。
+| 目录 | 裸 Harness | CoCo-WorKernel |
+| --- | --- | --- |
+| `00 - 📪 Inbox/` | `proposals/` 仅新建；`quick-captures/` 仅人类随记 | 提案经受控接口独占创建；随记默认禁读 |
+| `10 - 🧠 Global/` | 人类晋升后的长期记忆只读 | 内核硬只读，仅注入命中的上下文 |
+| `20 - 🚀 Projects/<slug>/` | `README.md`、`pitfalls/`、`adr/` 只读；`inbox/` 仅新建；更新当前项目 `handoffs/CURRENT.md` | 知识硬只读；提案受控新建；`_workernel/` 内核专写并单向投影 CURRENT |
+| `90 - 📦 Archive/` | 归档只读，默认不检索 | 硬只读，默认不注入 |
+| `99 - 📎 Attachments/` | 仅按显式路径读取附件 | 禁止目录扫描，默认不注入二进制附件 |
+
+## 2. 三跳按需阅读
+
+1. 先从代码仓 `manakit.toml` 与根协议确认项目 slug、隐私等级和权威源；与活动 Vault 项目 `README.md`、`handoffs/CURRENT.md` 核对隐私等级。冲突时停止并报告，按更严格隐私边界处理。
+2. 恢复当前项目交接单并读取项目 `README.md`、`pitfalls/README.md` 和全局 `10 - 🧠 Global/README.md` 定位候选。内核以远端 Git 租约和 `_workernel/checkpoints/CP-*.json` 为机器权威源。
+3. 沿索引及笔记链接最多三跳按需发现知识。候选先做 ≤20 行 frontmatter 安全预览，遇闭合分隔符即停，仅加载命中 `read_when` 的正文；禁止全库或整目录批量阅读。
 
 ```bash
 awk '{ sub(/\r$/, "") } NR==1 && $0 != "---" { exit } NR<=20 { print } NR>1 && $0 == "---" { exit }' <candidate.md>
 ```
 
-## 3. 分层 Frontmatter 契约
-受管文档必须满足 YAML 无 Tab、无重复键、无块标量（`|`/`>`）、总 frontmatter ≤20 行（含闭合 `---`）：
-- **`summary`**：单行陈述句，≤160 字符，须区分同目录相邻文档职责，不复述标题。
-- **`read_when`**：1–5 条单行 YAML 列表，每条 ≤120 字符，写独立可判定的任务触发条件，禁用“相关时 / 需要时”。
-- **豁免扫描/校验范围**：根 `AGENTS.md`、`Dashboard.md`、`quick-captures/`、`handoffs/archive/`、项目内 `_workernel/`、`90 - 📦 Archive/`、`99 - 📎 Attachments/`。
+## 3. Vault v2 frontmatter 契约
 
-| 文档类型 | 必填字段 | 可选字段 | 软行预算 |
-| :--- | :--- | :--- | :--- |
-| 目录级 `AGENTS.md` | `summary`, `read_when` | — | 120 |
-| MOC（`00-Index.md`、`wiki/README.md`） | `summary` | `read_when`, `updated`, `tags`, `aliases` | 150 |
-| 正式知识（`Global/*/*.md`、`wiki/*.md`） | `summary`, `read_when` | `updated`, `status`, `tags`, `aliases` | 150（`playbooks/` 250） |
-| 规格（`wiki/specs/*.md`） | `summary`, `read_when`, `status` | `superseded_by`, `updated`, `tags`, `aliases` | 150 |
-| 决策（`wiki/adr/*.md`） | `summary`, `read_when`, `status` | `superseded_by`（`superseded` 时必填）, `updated`, `tags`, `aliases` | 150 |
-| 待审提案（`proposals/`、`projects/<p>/inbox/`） | `action`, `source_harness`, `source_device`, `project`, `suggested_target`, `created`, `summary`, `read_when` | `updated`, `tags`, `aliases` | 100 |
-| 交接单（`handoffs/CURRENT.md`） | `project`, `privacy_tier`, `last_device`, `last_harness`, `updated`, `git_branch`, `git_commit`, `status` | `mode`, `checkpoint_id`, `tags`, `aliases` | 200 |
+受管笔记使用 YAML，含首尾分隔符总计 ≤20 行，无 Tab、重复键或块标量。summary 为 1–160 字符单行陈述；read_when 为 1–5 条单行 YAML 列表，每条 ≤120 字符，明确具体任务触发条件。
 
-## 4. 防碎片化、单一事实来源（SSOT）与冲突优先级
-- **新建文档四要素门禁**：仅当（1）权威归属位置、（2）主要读者、（3）具体 `read_when` 触发条件、（4）生命周期（`active`/`durable`/`temporary`/`archived`）全部明确时才新建 `.md`；否则合并更新已有文档。
-- **目录级 `AGENTS.md` 门禁**：仅当目录内多文件共享独特权限边界或挂载规则时放置，禁止仅为列文件或复述元数据创建。
-- **跨层权属边界**：
-  - **代码仓 vs Vault**：构建/测试命令、实现细节及 `specs_authority = "repo"` 下的模块规格留代码仓；跨设备交接、跨项目复盘、长期决策与个人偏好留 Vault。
-  - **`ManaKit` 通用底座 vs `10 - 🧠 Global/` 个人偏好**：`ManaKit` 提供与个人无关的通用工程方法论，`10 - 🧠 Global/` 沉淀个人协作画像、增量品味与技术栈避坑经验。
-  - **快慢分层**：`README.md` 管长期定位与路由，`roadmap.md` 管阶段目标与退出条件，`specs/` & `adr/` 管契约与重大决策，`pitfalls.md` 管已验证避坑，`CURRENT.md` 仅管即时断点。
-- **晋升与废弃闭环**：提案位于 `proposals/` 或 `inbox/` 即代表待审（不设 `status`）；人类在 [Dashboard.md](Dashboard.md) 审核合入正式区、拒绝或替代后**直接删除提案**，并将被替换的上一版正式文档移入 `90 - 📦 Archive/`。`wiki/specs/` 采用 `spike | official | superseded` 三态（对齐 `ManaKit`）；`wiki/adr/` 采用 `accepted | superseded | deprecated` 三态。
-- **严格冲突优先级**：`WorKernel 非妥协安全与隐私红线 > 当前会话用户明确指令 > 权威规格契约 & 项目 wiki/adr > 10 - 🧠 Global 个人偏好 > ManaKit 通用默认底座`。发现实质矛盾先报告并请人类裁决，不静默择一。
+| 类型与路径 | 必填字段 | 可选字段 | 软行预算 |
+| --- | --- | --- | --- |
+| MOC：全局 README、项目 pitfalls/README | summary | read_when updated tags aliases | 150 |
+| 项目 Hub：项目 README | summary privacy_tier code_path status | milestone read_when updated tags aliases | 150 |
+| 正式知识：Global/{preferences,standards,stack,playbooks}、项目 pitfalls/<domain>.md | summary read_when | updated status tags aliases | 150（playbooks 250） |
+| ADR：项目 adr/*.md | summary read_when status | superseded_by updated tags aliases | 150 |
+| 提案：全局 proposals 或项目 inbox/*.md | action source_harness source_device project suggested_target created summary read_when | updated tags aliases | 100 |
+| 活跃交接：项目 handoffs/CURRENT.md | project privacy_tier last_device last_harness updated git_branch git_commit status | mode checkpoint_id tags aliases | 200 |
 
-## 5. 双速知识同步律、双模写入纪律与结构体检
-- **即时同步项（出现当轮立即落盘，严禁拖到会话末尾被上下文压缩吞噬）**：
-  1. 人类偏好与纠正 -> 当轮投递至 `00 - 📪 Inbox/proposals/<slug>.md`（`LOCAL_ONLY` 项目硬阻断写入云端全局 `proposals/`）；
-  2. 已验证踩坑与关键架构权衡 -> 当轮投递至 `20 - 🚀 Projects/<proj>/inbox/<slug>.md`（目标 `wiki/pitfalls.md` 或 `wiki/adr/`）；
-  3. 规格与规范更改 -> 当轮更新权威源并在交付报告附带《四类即时知识同步回执》（无新增显式标 `none`）。
-- **延后同步项（仅在转手交接、跨设备切换、会话收尾或里程碑切换时更新）**：`handoffs/CURRENT.md`、`docs/.agent/handoff.md` 与总体缓更新概览文档。
-- 裸 Harness 模式下：仅允许更新当前项目 `handoffs/CURRENT.md`，以及在 `00 - 📪 Inbox/proposals/` 或 `20 - 🚀 Projects/<proj>/inbox/` 新建 `<slug>.md` 提案；严禁手改任何项目的 `_workernel/`、`wiki/` 或 `10 - 🧠 Global/`。
-- `CoCo-WorKernel` 模式下：`_workernel/` 与 `handoffs/CURRENT.md` 均由 `workerneld` 在 `checkpoint.sync` 时原子写入与单向派生；提案须经 `vault.propose` 受控接口校验 `<=20` 行 Frontmatter、拦截密钥与 `holdout` 泄露后以 `RENAME_EXCL` 原子新建。
-- 体检命令：`manakit vault check --strict`（等价于参考脚本 `python3 check_vault.py --strict`）。
+- Hub 的 privacy_tier 为 cloud-ok 或 LOCAL_ONLY；status 为 active、paused、archived。
+- ADR 的 status 为 accepted、superseded、deprecated；superseded 时必须包含 superseded_by。
+- 提案 action 为 create、update、supersede；正式知识和 ADR 必须获得其他笔记的入链。
+- 根协议及 Dashboard 不受 frontmatter 约束；随记、交接归档、归档区、附件和机器账本不纳入普通笔记扫描。
 
-## 6. 隐私分流红线（`PRIVACY_TIER: LOCAL_ONLY`）
-- 若项目声明 `privacy_tier: LOCAL_ONLY`，**严禁向本云同步 Vault 写入、投影或投递任何信息**。
-- 工作区配置位于 `<COCO_HOME>/config.json`（`COCO_HOME` 默认 `~/.agents/.coco`）。`workspace_home` 默认 `~/Documents/CoCo`；`--workspace-home` > 非空 `COCO_WORKSPACE_HOME` > 配置值 > 默认值。
-- 四个目录由工作区派生：`vault_path` → `Cloud`、`local_private_vault_path` → `Vault`、`codesktop_dir` → `Codesktop`、`cleanroom_dir` → `Cleanroom`。显式自定义路径保留；覆盖工作区时，等于旧工作区默认子目录的配置值随新工作区重算。
-- `LOCAL_ONLY` 项目必须路由至本机非云同步 `local_private_vault_path`（默认 `<workspace_home>/Vault`，即 `~/Documents/CoCo/Vault`），保留同构 `20 - 🚀 Projects/<proj>/` 层级；只在实际初始化 `LOCAL_ONLY` 项目时惰性创建。拒绝与实际主库或配置主库重叠、云同步目录、非本地挂载。
-- 路径解析只读。常规命令不预建 `Vault`、`Codesktop`、`Cleanroom`；指定其他主库时不额外创建默认 `Cloud`。默认代码路径为 `<codesktop_dir>/<slug>`，仅写入项目模板，不创建代码目录。
+## 4. 单一事实来源与知识生命周期
+
+- 编码项目固定 `specs_authority = "repo"`。规格在 Git 仓库 `docs/specs/`、路线图在 `docs/project/roadmap.md`；禁止在 Vault 复制维护。
+- 项目 Hub 管代码路径、阶段状态和知识路由；`pitfalls/<domain>.md` 按领域分片保存已验证避坑，`adr/` 保存长期决策，CURRENT 仅保存即时断点。
+- Global 的 `preferences/`、`standards/`、`stack/`、`playbooks/` 保存跨项目记忆。先明确权威归属、读者、触发条件及生命周期，再创建笔记。
+- 人类从 Dashboard 审阅提案，晋升或拒绝后删除提案；被替代知识移入归档区。
+- 冲突优先级：安全隐私红线 > 人类明确指令 > 代码仓权威规格和项目 ADR > Global 个人偏好 > ManaKit 通用底座。
+
+## 5. 双速知识同步律
+
+- 即时：人类偏好与纠正当轮投递到活动库 `00 - 📪 Inbox/proposals/`；已验证踩坑及架构权衡当轮投递项目 `inbox/`（目标 `pitfalls/<domain>.md` 或 `adr/`）；规格与规范当轮更新权威源，交付附四类即时知识同步回执，无新增标 none。
+- 延后：交接、跨设备切换、会话收尾或里程碑切换时更新 CURRENT、代码仓 `docs/.agent/handoff.md` 和缓更新概览。
+- 裸 Harness 只能新建提案、更新当前项目 CURRENT，正式区由人类晋升；WorKernel 下提案经 `vault.propose` 校验，使用 `RENAME_EXCL` 原子新建，`checkpoint.sync` 专写账本与 CURRENT，禁止泄露密钥、holdout 或原始日志。
+- 体检：云库执行 `manakit vault check --strict`，私库须指定其根并加 `--allow-local-only --strict`。
+
+## 6. 隐私隔离与惰性创建
+
+- Cloud 与 LOCAL_ONLY 私库结构对称。私库拥有独立的 `10 - 🧠 Global/`、`00 - 📪 Inbox/proposals/` 和 `20 - 🚀 Projects/<slug>/`，私有的偏好、提案和知识仅在此库流转，禁止向 Cloud 或任何云同步目录写入、投影或同步。
+- 配置在 `<COCO_HOME>/config.json`（默认 `~/.agents/.coco`）。工作区优先级为 `--workspace-home` > 非空 COCO_WORKSPACE_HOME > 配置 > `~/Documents/CoCo`。
+- 四个路径分别派生为 Cloud、Vault、Codesktop、Cleanroom；显式自定义路径保留。工作区覆盖时，等于旧工作区默认子目录的配置随新工作区重算。
+- 私库默认 `<workspace_home>/Vault`，即 `~/Documents/CoCo/Vault`。禁止与主库重叠、位于云同步目录或非本地挂载。仅初始化实际私有项目时创建私库；初始化云库拒绝与私库重叠且不创建私库。代码路径仅渲染入模板，不创建 Codesktop 或 Cleanroom。

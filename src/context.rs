@@ -206,9 +206,11 @@ fn pointers(text: &str) -> String {
     result
 }
 fn forbidden(path: &Path) -> bool {
-    path.components().any(|c| {
-        let folded = c.as_os_str().to_string_lossy().to_lowercase();
-        matches!(
+    let mut previous = String::new();
+    for (idx, component) in path.components().enumerate() {
+        let folded = component.as_os_str().to_string_lossy().to_lowercase();
+        let is_project_slug = idx == 1 && previous == "20 - 🚀 projects";
+        if matches!(
             folded.as_str(),
             "_workernel"
                 | "00 - 📪 inbox"
@@ -216,10 +218,17 @@ fn forbidden(path: &Path) -> bool {
                 | "99 - 📎 attachments"
                 | "90 - 📦 archive"
                 | ".git"
-        )
-    })
+        ) || (folded == "inbox" && !is_project_slug)
+            || (previous == "handoffs" && folded == "archive")
+        {
+            return true;
+        }
+        previous = folded;
+    }
+    false
 }
-fn link_target(from: &Path, raw: &str, wiki: &Path) -> Option<PathBuf> {
+
+fn link_target(from: &Path, raw: &str, project: &Path) -> Option<PathBuf> {
     let raw = raw.split(['|', '#']).next()?.trim();
     if raw.is_empty() || raw.contains(['\\', ':']) || raw.chars().any(char::is_control) {
         return None;
@@ -228,7 +237,11 @@ fn link_target(from: &Path, raw: &str, wiki: &Path) -> Option<PathBuf> {
     if target.is_absolute() || forbidden(target) {
         return None;
     }
-    let mut relative = from.parent()?.to_path_buf();
+    let mut relative = if target.starts_with(GLOBAL) || target.starts_with("20 - 🚀 Projects") {
+        PathBuf::new()
+    } else {
+        from.parent()?.to_path_buf()
+    };
     for part in target.components() {
         match part {
             Component::ParentDir => {
@@ -241,8 +254,15 @@ fn link_target(from: &Path, raw: &str, wiki: &Path) -> Option<PathBuf> {
             _ => return None,
         }
     }
-    // Reject bare directory roots before adding .md (prevents [[.]] / [[..]] escaping to wiki.md).
-    if relative.as_os_str().is_empty() || relative == Path::new(GLOBAL) || relative == wiki {
+    let pitfalls = project.join("pitfalls");
+    let adr = project.join("adr");
+    // Reject bare directory roots before adding .md.
+    if relative.as_os_str().is_empty()
+        || relative == Path::new(GLOBAL)
+        || relative == project
+        || relative == pitfalls
+        || relative == adr
+    {
         return None;
     }
     match relative.extension() {
@@ -252,7 +272,13 @@ fn link_target(from: &Path, raw: &str, wiki: &Path) -> Option<PathBuf> {
         Some(ext) if ext == "md" => {}
         _ => return None,
     }
-    if forbidden(&relative) || !(relative.starts_with(GLOBAL) || relative.starts_with(wiki)) {
+    if forbidden(&relative)
+        || !(relative.starts_with(GLOBAL)
+            || relative.starts_with(&pitfalls)
+            || relative.starts_with(&adr)
+            || relative == project.join("README.md")
+            || relative == project.join("handoffs/CURRENT.md"))
+    {
         return None;
     }
     Some(relative)
@@ -320,12 +346,11 @@ pub fn sync_repo_context(
     let repo = adapter::repo(repo.to_str().ok_or("Non-UTF-8 repository path")?)?;
     let binding = active_vault(&repo, workspace_home)?;
     let project = PathBuf::from("20 - 🚀 Projects").join(&binding.slug);
-    let wiki = project.join("wiki");
     let seeds = [
         PathBuf::from("AGENTS.md"),
-        PathBuf::from(GLOBAL).join("00-Index.md"),
-        project.join("AGENTS.md"),
-        wiki.join("README.md"),
+        PathBuf::from(GLOBAL).join("README.md"),
+        project.join("README.md"),
+        project.join("pitfalls/README.md"),
         project.join("handoffs/CURRENT.md"),
     ];
     let mut queue: VecDeque<_> = seeds.into_iter().map(|path| (path, 0usize)).collect();
@@ -340,7 +365,7 @@ pub fn sync_repo_context(
         };
         if depth < max_hops {
             for raw in links(&text) {
-                if let Some(target) = link_target(&relative, raw, &wiki) {
+                if let Some(target) = link_target(&relative, raw, &project) {
                     queue.push_back((target, depth + 1));
                 }
             }

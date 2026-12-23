@@ -16,7 +16,7 @@
 
 ## MK-CLI-003 `manakit.toml` 契约、`PRIVACY_TIER_CONFLICT` 门禁与惰性隐私库红线
 
-- **要求** 支持解析并校验目标项目 `manakit.toml`（字段：`project_id`、`project_slug`、`manakit_version`、`privacy_tier` 取值 `cloud-ok` 或 `LOCAL_ONLY`、`specs_authority` 取值 `repo` 或 `vault`）；若 `manakit.toml` 与项目 `AGENTS.md` 声明的 `privacy_tier` 冲突，`manakit check` 必须报 `PRIVACY_TIER_CONFLICT` 并返回非零退出码；所有常规命令（`init`、`finalize`、`check`、`conventions`）严禁在磁盘预建 `local_private_vault_path`（默认 `<workspace_home>/Vault`，工作区默认 `~/Documents/CoCo`）。
+- **要求** 支持解析并校验目标项目 `manakit.toml`（字段：`project_id`、`project_slug`、`manakit_version`、`privacy_tier` 取值 `cloud-ok` 或 `LOCAL_ONLY`、编码项目 `specs_authority` 仅取值 `repo`）；若 `manakit.toml` 与项目 `AGENTS.md` 声明的 `privacy_tier` 冲突，`manakit check` 必须报 `PRIVACY_TIER_CONFLICT` 并返回非零退出码；所有常规命令（`init`、`finalize`、`check`、`conventions`）严禁在磁盘预建 `local_private_vault_path`（默认 `<workspace_home>/Vault`，工作区默认 `~/Documents/CoCo`）。
 - **来源** [AMindFlow/ManaKit#1](https://github.com/AMindFlow/ManaKit/issues/1) · [AMindFlow/ManaKit#3](https://github.com/AMindFlow/ManaKit/issues/3) · M1。
 - **验收** 负向测试构造 `manakit.toml` 与 `AGENTS.md` 冲突的 `privacy_tier`，确认 `manakit check` 输出 `PRIVACY_TIER_CONFLICT` 且退出码非 `0`；验证在临时 `HOME`/`COCO_HOME` 下执行 `init` / `check` / `conventions install` 后 `Documents/CoCo/Vault` 不存在。
 
@@ -38,7 +38,7 @@
 
 - **来源** 项目 Owner 本轮明确要求；按指定位置直接更新此规格，本地功能验证通过，跨模型门禁待完成。
 - **要求** `context sync --repo <path> [--workspace-home <path>] [--max-hops <N>]` 默认 3 跳；`attach` 写入契约后自动同步，`--no-context-sync` 可跳过。只读取活动库，`LOCAL_ONLY` 校验私库且拒绝仓库位于云同步路径或云库，禁止预建惰性工作区目录。
-- **边界** 无符号链接读取；种子为库根规则、可选全局索引、当前项目规则/wiki 索引/CURRENT；链接仅到活动库全局知识与当前项目 wiki，排除运行时、Inbox、附件、归档、Git 及其他项目。导出 wiki 链接转为 `pointer:`，索引列出 slug、隐私等级、来源、跳数及镜像文件。
+- **边界** 无符号链接读取；种子为 `AGENTS.md`、`10 - 🧠 Global/README.md`、当前项目 `README.md`、`pitfalls/README.md`、`handoffs/CURRENT.md`；链接仅到活动库全局知识、当前项目枢纽、踩坑、`adr/` 及当前交接。排除运行时、Inbox、附件、归档（包括 `handoffs/archive/`）、Git 及其他项目。导出的 Obsidian 双链转为 `pointer:`，索引列出 slug、隐私等级、来源、跳数及镜像文件。
 - **落盘** 写镜像前原子更新 Git `info/exclude`（兼容 `.git` 目录、worktree gitdir 与 commondir），保留原有内容且不改 `.gitignore`。刷新文件先设 `0600` 再删除，新文件原子写入并设 `0444`；镜像目录按 cloud/local 分别为 `0755`/`0700`。
 - **宿主** Codex CLI/Desktop 与 AGY CLI 优先 `vault.read`，回退 `.coco-context/INDEX.md`，先读不超过 20 行 frontmatter 再按相关性最多 3 跳；新偏好与踩坑即时 `vault.propose`。AGY 插件常驻规则自动安装；doctor 校验全部适配器文件、活动库规则及私库项目目录。
 - **验收** 独立临时夹具覆盖双隐私模式、Git 两种布局、刷新/跳数/越界/符号链接、check 排除镜像与 Leader 读允许/写拒绝；执行 fmt、Clippy、全量测试与根目录 check（0 errors / 0 warnings）。

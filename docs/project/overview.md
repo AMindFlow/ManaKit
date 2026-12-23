@@ -18,7 +18,7 @@ read_when:
 
 ## 项目目标与价值
 
-- **分离通用工作规范、项目代码与个人长效知识**：将通用工程方法论沉淀在 `ManaKit`，强代码耦合规格放在目标业务 Git 仓库，跨会话演进的项目知识、决策、复盘与个人全局偏好沉淀在用户自定义的本地挂载云盘 Obsidian Vault。
+- **分离通用工作规范、项目代码与个人长效知识**：将通用工程方法论沉淀在 `ManaKit`，强代码耦合规格放在目标业务 Git 仓库，跨会话演进的项目知识、决策、复盘与个人全局偏好按隐私等级沉淀在结构对称的云同步 Vault 或本机非同步 Vault。
 - **双模兼容 `00~99` 知识库**：既支持无 `WorKernel` 的日常纯对话 Harness 积累个人偏好与笔记，又支持 `WorKernel` 介入后的机器账本（`_workernel/`）与人类交接视图（`handoffs/CURRENT.md`）无缝衔接。
 - **原生宿主零侵入挂载**：通过轻量 Hooks、MCP 配置与一键安装命令（`manakit adapter install`），让 `Codex` 与 `AGY` 原生接入 `WorKernel` 控制面并驯化原生 Subagent。
 
@@ -26,7 +26,7 @@ read_when:
 
 - **范围内**：
   - 零依赖 Rust CLI `manakit`（承接 `managit init/finalize/check/remote`，新增 `manakit vault init/check` 与 `manakit adapter install/doctor`）。
-  - 双模 `00~99` Obsidian Vault 骨架模板（`Dashboard.md` Dataview 看板、目录级 `AGENTS.md` 三跳路由、`<=20` 行受控 YAML Frontmatter 规范、`PRIVACY_TIER` 与 `specs_authority` 校验）。
+  - 仅面向编码项目的双模对称 Vault v2 骨架模板（`Dashboard.md` Dataview 看板、根 `AGENTS.md` 与各知识索引三跳路由、`<=20` 行受控 YAML Frontmatter 规范、`PRIVACY_TIER` 与 `specs_authority` 校验）。
   - 版本化通用工程规范资产（`conventions/`，通过 `~/.agents/.coco/manakit/` 供多项目按版本引用）。
   - `Codex` 与 `Antigravity (AGY)` 宿主适配包（`PreToolUse` / `SubagentStart` / `SubagentStop` 钩子脚本、MCP Server 注册配置与精简 `SKILL.md`）。
 - **范围外**：
@@ -39,8 +39,8 @@ read_when:
 | --- | --- |
 | `Dual-Mode 00~99 Vault` | 兼容纯 Harness 模式与 `WorKernel` 受控模式的 `00 - Inbox`、`10 - Global`、`20 - Projects`、`90 - Archive`、`99 - Attachments` Obsidian 知识库结构。 |
 | `3-Hop Progressive Disclosure` | Agent 最多通过 `Vault AGENTS.md` -> 区域索引 -> 目标笔记 `<=20` 行 Frontmatter 三跳定位知识，禁止全库递归扫描。 |
-| `specs_authority` | 项目级单一规格权威开关：`repo`（默认，业务仓 `docs/specs/` 权威）或 `vault`（预研期独立模式），杜绝双写漂移。 |
-| `PRIVACY_TIER` | 知识与证据隐私分级：`cloud-ok` 可落入云盘同步 Vault，`LOCAL_ONLY` 强制拦截并按需惰性路由至用户可配置的本机非同步库 `local_private_vault_path`（默认 `~/Documents/CoCo/Vault`，平时不预建）。 |
+| `specs_authority` | 编码项目的规格权威固定为 `repo`，业务 Git 仓库的 `docs/specs/` 与 `docs/project/roadmap.md` 分别是规格与路线图的单一权威来源。 |
+| `PRIVACY_TIER` | 知识与证据隐私分级：`cloud-ok` 可落入云盘同步 Vault，`LOCAL_ONLY` 强制拦截并按需惰性路由至用户可配置的本机非同步库 `local_private_vault_path`（默认 `~/Documents/CoCo/Vault`，平时不预建）；其 `10 - 🧠 Global/` 与 `00 - 📪 Inbox/proposals/` 独立于云库，严禁向云同步目录写入。 |
 | `Harness Taming Hooks` | 安装在 `Codex` / `AGY` 上的生命周期钩子，拦截越权文件/Shell 操作并转发 `WorKernel` 做租约与工位边界核验。 |
 
 ## 技术姿态与架构地图

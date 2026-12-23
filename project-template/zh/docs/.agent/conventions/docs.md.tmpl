@@ -42,10 +42,10 @@ read_when:
 ## 双速知识同步律（即时落盘 vs 转手延后）
 
 - **即时同步项（出现当轮立即落盘，严禁拖到会话末尾被上下文压缩吞噬）**：
-  1. 人类偏好与纠正 -> 当轮经 `vault.propose` 投递至 `<ACTIVE_VAULT>/00 - 📪 Inbox/proposals/<slug>.md`（`LOCAL_ONLY` 项目硬阻断写入云端全局 `proposals/`）；
-  2. 已验证踩坑与关键架构权衡 -> 当轮经 `vault.propose` 投递至 `<ACTIVE_VAULT>/20 - 🚀 Projects/<project_slug>/inbox/<slug>.md`（目标 `wiki/pitfalls.md` 或 `wiki/adr/`）；
-  3. 规格变更（Specs）-> 当轮更新权威规格（`specs_authority = "repo"` 改 `docs/specs/`，`"vault"` 投递项目 `inbox/`）；
-  4. 工程规范更改（Conventions）-> 当轮更新 `AGENTS.md` / `docs/workflow/`（跨项目个人通用规范同步投递全局 `proposals/`）。
+  1. 人类偏好与纠正 -> 当轮经 `vault.propose` 投递至 `<ACTIVE_VAULT>/00 - 📪 Inbox/proposals/<slug>.md`（`LOCAL_ONLY` 项目使用独立私有库的 `10 - 🧠 Global/` 与 `00 - 📪 Inbox/proposals/`，硬阻断云库写入及同步）；
+  2. 已验证踩坑与关键架构权衡 -> 当轮经 `vault.propose` 投递至 `<ACTIVE_VAULT>/20 - 🚀 Projects/<project_slug>/inbox/<slug>.md`（目标 `pitfalls/<domain>.md` 或 `adr/`）；
+  3. 规格变更（Specs）-> 当轮更新权威规格（编码项目统一 `specs_authority = "repo"`，规格位于 Git 仓库 `docs/specs/`，路线图位于 `docs/project/roadmap.md`）；
+  4. 工程规范更改（Conventions）-> 当轮更新 `AGENTS.md` / `docs/workflow/`（跨项目个人通用规范同步投递活动库全局 `proposals/`）。
 - **延后同步项（仅在转手交接、跨设备切换、会话收尾或里程碑切换时补齐，日常单会话编码免频繁刷写）**：
   - [docs/.agent/handoff.md](../handoff.md)、Vault `handoffs/CURRENT.md`、[docs/project/current-state.md](../../project/current-state.md) 与 [docs/project/overview.md](../../project/overview.md)。
 

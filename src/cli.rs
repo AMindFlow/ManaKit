@@ -23,7 +23,7 @@ USAGE:
     manakit conventions <install|list|verify> [OPTIONS]
     manakit vault <init|check>    Initialize or validate a knowledge vault
     manakit hook-guard --host <agy|codex> [--state-file <path>]
-    manakit attach [OPTIONS]      Attach a repository to a vault
+    manakit attach [OPTIONS]      Attach a coding repository to a Vault v2
     manakit context sync [OPTIONS]  Refresh the read-only knowledge mirror
     manakit adapter <install|doctor> [OPTIONS]
     manakit --help | --version

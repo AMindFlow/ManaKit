@@ -1,23 +1,30 @@
 # 🧭 知识库总控制台
 
-> 配合 Obsidian **Dataview** 插件使用，同屏总览“裸 Harness 模式”与“`CoCo-WorKernel` 受控模式”全部项目的活跃交接断点及待审知识提案。
+## 项目组合
+```dataview
+TABLE code_path AS "代码路径", privacy_tier AS "隐私等级", milestone AS "里程碑", status AS "状态"
+FROM "20 - 🚀 Projects"
+WHERE file.name = "README" AND !contains(file.folder, "_template") AND !endswith(file.folder, "/pitfalls")
+SORT file.folder ASC
+```
 
-## 📬 待审核知识提案（Global & Projects）
+## 待审核知识提案
 ```dataview
 TABLE project AS "项目", action AS "动作", source_harness AS "来源工具", suggested_target AS "建议落盘位置", created AS "时间"
 FROM "00 - 📪 Inbox/proposals" OR "20 - 🚀 Projects"
-WHERE file.name != "AGENTS" AND (startswith(file.folder, "00 - 📪 Inbox/proposals") OR endswith(file.folder, "/inbox"))
+WHERE !contains(file.folder, "_template") AND (file.folder = "00 - 📪 Inbox/proposals" OR endswith(file.folder, "/inbox"))
 SORT created DESC
 ```
 
-## 🤝 各项目活跃交接单（Active Handoffs）
+## 活跃交接单
 ```dataview
 TABLE mode AS "运行模式", status AS "状态", last_device AS "最后设备", last_harness AS "最后工具", git_branch AS "分支", updated AS "更新时间"
 FROM "20 - 🚀 Projects"
-WHERE file.name = "CURRENT" AND !contains(file.folder, "_template")
+WHERE file.name = "CURRENT" AND endswith(file.folder, "/handoffs") AND !contains(file.folder, "_template")
 SORT updated DESC
 ```
 
-## 🔗 快速入口
-- [[10 - 🧠 Global/00-Index|🧠 全局记忆索引（个人偏好与技术栈）]]
-- [[20 - 🚀 Projects/_template/wiki/README|📦 标准项目模板结构]]
+## 快速入口
+
+- [[10 - 🧠 Global/README|🧠 全局记忆索引]]
+- [[20 - 🚀 Projects/_template/README|📦 标准项目模板]]

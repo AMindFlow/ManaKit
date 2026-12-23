@@ -1,9 +1,9 @@
 ---
-summary: 记录 ManaKit M3.5.2 基线、M4 Track 2 冷启动与 macOS 发布工作流及验证入口。
+summary: 记录 ManaKit M0–M4 与 Vault v2 双模对称架构结项基线、安全边界结论及验证入口。
 read_when:
-  - 了解 ManaKit 当前已交付的全部能力与安全边界结论
+  - 了解 ManaKit 当前已交付的全部能力、Vault v2 契约与安全边界结论
   - 查找当前仓库已确认的文档检查、Rust 构建、Vault 校验与适配器诊断命令入口
-  - 后续迭代或跨仓联调前核对项目基线
+  - 规划 M5 或跨仓联调前核对项目基线
 ---
 
 # 当前状态
@@ -12,38 +12,29 @@ read_when:
 
 ## 基线状态
 
-- **当前阶段**：`M0`–`M3.5.2` 已全部完成（零依赖 Rust `manakit` CLI、版本化规范包、双模 `00~99` Vault 引擎、防 Leader 自锁与严格 protojson 的 `manakit hook-guard`、AGY 原生插件包 / Codex `.codex/config.toml`、四层双速知识同步模板、统一工作空间 `workspace_home` 派生与去硬编码整改全部落地并通过验证）。
-- **默认分支**：`main`（遵循 GitHub Flow；特性开发在独立分支 / `git worktree` 中进行并经交叉审查后合入）。
-- **开源/源码可用协议**：`MIT + NO CLAUDE License (MITNC-1.0)`（`Cargo.toml` 已声明 `license-file = "LICENSE"` 且无 `license = ...`，零外部 crate 依赖）。
+- **当前阶段**：`M0`–`M4` 及 Vault v2 双模对称架构升级全部完成，进入 `M5` 演进规划阶段（`docs/specs/spike/` 已清空）。
+- **默认分支**：`main`（遵循 GitHub Flow；特性开发在独立分支 / `git worktree` 中进行并经跨家交叉审查、CI 与 Merge Queue 合入）。
+- **开源/源码可用协议**：`MITNC-1.0`（`Cargo.toml` 已声明 `license-file = "LICENSE"` 且无 `license = ...`，零外部 crate 依赖）。
 
-## M4 Track 2 冷启动与发布
+## 已交付核心基线
 
-- [冷启动入口](../../README.md)对接 WorKernel `COLD_START.md`、独立 CLI 安装与 `CoCo Setup.app` 配置；双宿主技能模板补充 GUI、Cleanroom 和统一工作区指引。
-- [macOS 发布工作流](../../.github/workflows/release.yml)构建 Apple Silicon / Intel 单二进制归档与 SHA256 清单，仅标签发布作业可写 Release；契约见 [MK-CLI-005](../specs/official/cli-core-migration.md#mk-cli-005-macos-冷启动与发布m4-track-2)。
-- 当前为本地实现，尚未执行 GitHub 标签发布、双架构下载启动或 WorKernel GUI 联调，不表示 M4 全部完成。
-
-## 默认知识库可读性
-
-- [MK-CLI-006](../specs/official/cli-core-migration.md#mk-cli-006-默认知识库可读性)：`context sync` 与 attach 默认同步已实现，支持云/私库隔离、Git worktree 排除、只读镜像及三宿主启动指引；AGY 增加常驻插件规则，doctor 校验活动库可读性。
-- 本地 fmt、Clippy、125 项测试及根目录 check 通过（0 errors / 0 warnings）。独立 GPT-6 Astra medium 动态复核通过；指定 AGY 跨模型审查因沙箱禁止日志写入及本地监听未能启动，门禁仍待完成。
-
-## 阶段焦点
-
-- 保持 `ManaKit` 与 `WorKernel` 跨仓双宿主端到端联调契约同步，持续维护零依赖、零漂移与 `MITNC-1.0` 合规红线。
+- **Vault v2 纯编码双模对称基线**：[dual-mode-vault.md](../specs/official/dual-mode-vault.md) 锁定编码项目 `specs_authority = "repo"`（规格与路线图由 Git 仓库维护）；Vault 采用单根 `AGENTS.md`、`Dashboard.md`、`00 - 📪 Inbox/proposals/`、`10 - 🧠 Global/{README.md, preferences/, standards/, stack/, playbooks/}` 与项目 `README.md` / `pitfalls/<domain>.md` / `adr/` / `handoffs/CURRENT.md` / `inbox/`；Cloud 与本地私有库 `Vault/` 结构完全对称且物理隔离，静态校验器硬拒止遗留 v1 路径并强制零孤儿入链。
+- **M4 冷启动发布与默认知识库可读基线**：`.github/workflows/release.yml` 负责 macOS 双架构归档与 SHA256 发布；`manakit context sync` 与 `attach` 自动生成并校验 Git 排除的只读 `.coco-context/` 镜像，配合 AGY 插件常驻 `rules/AGENTS.md` 与 `adapter doctor` 知识库诊断保障三宿主默认可读。
+- **M1–M3.5.2 核心 CLI、Hook 与目录治理基线**：零依赖 Rust `manakit` CLI（兼容 `managit` 别名）、防 Leader 自锁与严格 protojson 的 `manakit hook-guard`、四层双速知识同步模板与 `workspace_home` 惰性派生零硬编码体系全量落地。
 
 ## 未决决策与已知风险
 
 - **保守准入原则**：`manakit adapter doctor` 对当前 `AGY 1.6.1` 与 `Codex CLI 0.174.0` 如实汇报 `native_tamed_admitted: false` 及 `track_a_mode: "workernel_managed"`，直至宿主原生钩子运行期 Fail-Closed 全条件正向证实。
-- **真实用户 Vault 与隐私库保护**：真实用户知识库仅只读参考；`local_private_vault_path` 默认 `~/Documents/CoCo/Vault` 且按需惰性创建，平时绝不预建。
+- **惰性目录与隐私保护**：`workspace_home` 下的 `Cloud`/`Vault`/`Codesktop`/`Cleanroom` 严格按需惰性创建；自动化测试一律在 `/tmp` 隔离运行，绝不向真实 Vault 写入测试夹具。
 
 ## 验证入口
 
-- 文档防漂移检查：`managit check` 与 `cargo run -- check`
-- 格式化、静态检查与测试：`cargo fmt --all -- --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`
-- Vault 校验基准：`cargo test --test vault_init_and_check_tests`（参考库仅通过仓库祖先目录定位；写入均使用临时夹具）
+- 文档防漂移检查：`cargo run -- check --root .`
+- 格式化、静态检查与全量测试：`cargo fmt --all -- --check && cargo clippy --all-targets -- -D warnings && cargo test`
+- Vault 严格体检：`manakit vault check --root <vault> --strict`（本地私库加 `--allow-local-only`）
 
 ## 下一步建议阅读
 
 - 即时接手与总结：[跨会话交接文档](../.agent/handoff.md)
-- 阶段目标与红测门禁：[项目路线图](roadmap.md)
-- 已生效规格：[cli-core-migration.md](../specs/official/cli-core-migration.md)、[versioned-conventions.md](../specs/official/versioned-conventions.md)、[dual-mode-vault.md](../specs/official/dual-mode-vault.md)、[harness-taming-hooks.md](../specs/official/harness-taming-hooks.md)、[adapter-installer.md](../specs/official/adapter-installer.md)
+- 阶段目标与 `M5` 规划：[项目路线图](roadmap.md)
+- 已生效规格：[cli-core-migration.md](../specs/official/cli-core-migration.md)、[versioned-conventions.md](../specs/official/versioned-conventions.md)、[dual-mode-vault.md](../specs/official/dual-mode-vault.md)、[harness-taming-hooks.md](../specs/official/harness-taming-hooks.md)、[adapter-installer.md](../specs/official/adapter-installer.md)、[two-speed-knowledge-sync.md](../specs/official/two-speed-knowledge-sync.md)

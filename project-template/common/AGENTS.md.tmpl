@@ -23,8 +23,8 @@ This repository uses frontmatter-based (`summary`, `read_when`) on-demand discov
 
 **Attached Knowledge Vault (Codex CLI, Codex Desktop, AGY CLI):**
 
-- At session boot, inspect `manakit.toml` for `project_slug`, `privacy_tier`, and `specs_authority`. Prefer live `workernel` MCP `vault.read` to reach the attached Knowledge Vault across host filesystem sandbox boundaries; fall back to the read-only `.coco-context/INDEX.md` workspace mirror.
-- Use `vault_path` for `cloud-ok`; use only `local_private_vault_path` for `LOCAL_ONLY`, with no cloud fallback. Start at vault rules, the optional global index, and current project rules, wiki index, and CURRENT handoff. Follow relevant global/current-project wiki links up to 3 hops, previewing at most 20 frontmatter lines before loading matching bodies.
+- At session boot, inspect `manakit.toml` for `project_slug`, `privacy_tier`, and `specs_authority`. CoCo supports coding projects with `specs_authority = "repo"`; repository `docs/specs/` and `docs/project/roadmap.md` are authoritative. Prefer live `workernel` MCP `vault.read` to reach the attached Knowledge Vault across host filesystem sandbox boundaries; fall back to the read-only `.coco-context/INDEX.md` workspace mirror.
+- Use `vault_path` for `cloud-ok` and only `local_private_vault_path` for `LOCAL_ONLY`. Both Vaults have their own `10 - 🧠 Global/` and `00 - 📪 Inbox/proposals/`; private projects forbid Cloud fallback, writes, and sync. Start at the Vault root `AGENTS.md`, `10 - 🧠 Global/README.md`, and current project `README.md`, `pitfalls/README.md`, and `handoffs/CURRENT.md`. Follow relevant links to global knowledge, current project hub, pitfalls, `adr/`, and current handoff up to 3 hops, previewing at most 20 frontmatter lines before loading matching bodies.
 - `manakit attach` syncs the mirror by default; refresh with `manakit context sync --repo .`. Immediately submit new preferences, corrections, and verified pitfalls through `vault.propose` (private vault only for `LOCAL_ONLY`). Never write directly to `_workernel/` or `.coco-context/`.
 
 **Cold-start boot order:**
@@ -89,9 +89,9 @@ More specific rules override general ones but never weaken higher-level safety, 
 Apply two distinct sync cadences so high-value facts never disappear into session compaction while avoiding unnecessary handoff churn during routine coding:
 
 - **Immediate Sync (persist in the exact turn where the fact, correction, or root cause appears):**
-  1. **Human preferences & corrections** -> file a proposal immediately in `<ACTIVE_VAULT>/00 - 📪 Inbox/proposals/<slug>.md` (targeting `10 - 🧠 Global/`) via `vault.propose` (`LOCAL_ONLY` projects are strictly blocked from writing to cloud global `proposals/`).
-  2. **Verified pitfalls & architectural trade-offs** -> file a proposal immediately in `<ACTIVE_VAULT>/20 - 🚀 Projects/<project_slug>/inbox/<slug>.md` (targeting `wiki/pitfalls.md` or `wiki/adr/`) via `vault.propose`.
-  3. **Spec changes** -> update authoritative specs immediately (`docs/specs/{spike,official}/<dim>.md` when `specs_authority = "repo"`, or project `inbox/` when `"vault"`).
+  1. **Human preferences & corrections** -> file a proposal immediately in `<ACTIVE_VAULT>/00 - 📪 Inbox/proposals/<slug>.md` (targeting `10 - 🧠 Global/`) via `vault.propose` (`LOCAL_ONLY` projects use their own private Global and proposals directories and are strictly blocked from Cloud writes).
+  2. **Verified pitfalls & architectural trade-offs** -> file a proposal immediately in `<ACTIVE_VAULT>/20 - 🚀 Projects/<project_slug>/inbox/<slug>.md` (targeting `pitfalls/<domain>.md` or `adr/`) via `vault.propose`.
+  3. **Spec changes** -> update authoritative specs immediately (repository `docs/specs/{spike,official}/<dim>.md`, with `specs_authority = "repo"`).
   4. **Convention / workflow changes** -> update `AGENTS.md` / `docs/workflow/` immediately (and propose cross-project personal norms to `00 - 📪 Inbox/proposals/`).
 - **Deferred Sync (update only when handing off to another agent, switching devices, ending a session, or switching milestones — skip during routine single-session edits):**
   - Cross-session handoffs (`docs/.agent/handoff.md`, Vault `handoffs/CURRENT.md`) and slow-moving project summaries (`docs/project/current-state.md`, `docs/project/overview.md`).

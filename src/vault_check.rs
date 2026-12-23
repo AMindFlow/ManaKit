@@ -674,11 +674,10 @@ struct Spec {
 
 fn spec(kind: &'static str) -> Spec {
     let (required, optional, budget) = match kind {
-        "scoped_agents" => ("summary read_when", "", 120),
         "moc" => ("summary", "read_when updated tags aliases", 150),
+        "project_hub" => ("summary privacy_tier code_path status", "milestone read_when updated tags aliases", 150),
         "knowledge" => ("summary read_when", "updated status tags aliases", 150),
-        "spec" | "adr" => ("summary read_when status", "superseded_by updated tags aliases", 150),
-        "global_decision" => ("summary read_when", "status superseded_by updated tags aliases", 150),
+        "adr" => ("summary read_when status", "superseded_by updated tags aliases", 150),
         "proposal" => ("action source_harness source_device project suggested_target created summary read_when", "updated tags aliases", 100),
         "handoff" => ("project privacy_tier last_device last_harness updated git_branch git_commit status", "mode checkpoint_id tags aliases", 200),
         _ => ("", "", 0),
@@ -691,60 +690,48 @@ fn spec(kind: &'static str) -> Spec {
     }
 }
 
-fn project_spec(p: &[&str]) -> Option<Spec> {
-    if p.last() == Some(&"AGENTS.md") {
-        return Some(spec("scoped_agents"));
-    }
-    let kind = match p {
-        ["wiki", "README.md"] => "moc",
-        ["wiki", "specs", ..] => "spec",
-        ["wiki", "adr", ..] => "adr",
-        ["wiki", ..] => "knowledge",
-        ["handoffs", "CURRENT.md"] => "handoff",
-        ["inbox", ..] => "proposal",
-        _ => return None,
-    };
-    Some(spec(kind))
-}
-
 fn classify(rel: &str) -> Spec {
     let p: Vec<_> = rel.split('/').collect();
-    if matches!(p.as_slice(), ["AGENTS.md"] | ["Dashboard.md"]) {
-        return spec("exempt");
-    }
-    if p.last() == Some(&"AGENTS.md") {
-        return spec("scoped_agents");
-    }
-    if p[0] == INBOX && p.len() >= 3 && p[1] == "proposals" {
-        return spec("proposal");
-    }
-    if p[0] == GLOBAL {
-        if p.as_slice() == [GLOBAL, "00-Index.md"] {
-            return spec("moc");
-        }
-        if p.len() >= 3 {
-            let mut s = spec(if p[1] == "decisions" {
-                "global_decision"
-            } else {
-                "knowledge"
-            });
-            if p[1] == "playbooks" {
-                s.budget = 250;
-            }
+    let kind = match p.as_slice() {
+        ["AGENTS.md"] | ["Dashboard.md"] => "exempt",
+        [INBOX, "proposals", _] | [PROJECTS, _, "inbox", _] => "proposal",
+        [GLOBAL, "README.md"] | [PROJECTS, _, "pitfalls", "README.md"] => "moc",
+        [PROJECTS, _, "README.md"] => "project_hub",
+        [GLOBAL, "playbooks", _, ..] => {
+            let mut s = spec("knowledge");
+            s.budget = 250;
             return s;
         }
-    }
-    if p[0] == PROJECTS && p.len() >= 3 {
-        if let Some(s) = project_spec(&p[2..]) {
-            return s;
+        [GLOBAL, "preferences" | "standards" | "stack", _, ..] | [PROJECTS, _, "pitfalls", _] => {
+            "knowledge"
         }
-    }
-    if p.len() >= 3 {
-        if let Some(s) = project_spec(&p[1..]) {
-            return s;
+        [PROJECTS, _, "adr", _] => "adr",
+        [PROJECTS, _, "handoffs", "CURRENT.md"] => "handoff",
+        _ => "unclassified",
+    };
+    spec(kind)
+}
+
+fn deprecated_path(rel: &str) -> Option<&'static str> {
+    let lower_parts: Vec<String> = rel.split('/').map(str::to_lowercase).collect();
+    let parts: Vec<&str> = lower_parts.iter().map(String::as_str).collect();
+    let global_lower = GLOBAL.to_lowercase();
+    let projects_lower = PROJECTS.to_lowercase();
+    match parts.as_slice() {
+        [g, "00-index.md"] if *g == global_lower => {
+            Some("use 10 - 🧠 Global/README.md in Vault v2")
         }
+        [p, _, "wiki", ..] | [p, _, "specs", ..] | [p, _, "roadmap.md"] if *p == projects_lower => {
+            Some(
+                "Vault v2: specs live in Git repo docs/specs/ and roadmap lives in Git repo docs/project/roadmap.md; project knowledge uses README.md, pitfalls/<domain>.md and adr/",
+            )
+        }
+        [p, _, "pitfalls.md"] if *p == projects_lower => {
+            Some("Vault v2: pitfalls live in pitfalls/<domain>.md")
+        }
+        [_, .., "agents.md"] if parts.len() > 1 => Some("Vault v2 uses only root AGENTS.md"),
+        _ => None,
     }
-    spec("unclassified")
 }
 
 fn uncomment(raw: &str) -> &str {
@@ -969,19 +956,24 @@ fn frontmatter(
             .errors
             .push(format!("{rel}: 'read_when' must have 1-5 items"));
     }
-    let (key, allowed) = match s.kind {
-        "proposal" => ("action", "create update supersede"),
-        "spec" => ("status", "spike official superseded"),
-        "adr" | "global_decision" => ("status", "accepted superseded deprecated"),
-        "handoff" => ("privacy_tier", "cloud-ok LOCAL_ONLY"),
-        _ => ("", ""),
+    let enums: &[(&str, &str)] = match s.kind {
+        "proposal" => &[("action", "create update supersede")],
+        "adr" => &[("status", "accepted superseded deprecated")],
+        "handoff" => &[("privacy_tier", "cloud-ok LOCAL_ONLY")],
+        "project_hub" => &[
+            ("privacy_tier", "cloud-ok LOCAL_ONLY"),
+            ("status", "active paused archived"),
+        ],
+        _ => &[],
     };
-    if let Some(v) = scalars.get(key).filter(|v| !v.is_empty()) {
-        if !allowed.split_whitespace().any(|a| a == v) {
-            result.errors.push(format!("{rel}: invalid {key} '{v}'"));
+    for &(key, allowed) in enums {
+        if let Some(v) = scalars.get(key).filter(|v| !v.is_empty()) {
+            if !allowed.split_whitespace().any(|a| a == v) {
+                result.errors.push(format!("{rel}: invalid {key} '{v}'"));
+            }
         }
     }
-    if matches!(s.kind, "spec" | "adr" | "global_decision")
+    if s.kind == "adr"
         && scalars.get("status").is_some_and(|v| v == "superseded")
         && scalars.get("superseded_by").is_none_or(String::is_empty)
     {
@@ -1017,11 +1009,13 @@ fn collect(
     config: &CheckConfig,
     files: &mut BTreeMap<String, PathBuf>,
     kernels: &mut Vec<PathBuf>,
+    result: &mut CheckResult,
 ) -> Result<(), String> {
     for e in entries(dir)? {
         let path = e.path();
         let name = nfc(&e.file_name().to_string_lossy());
         let ty = e.file_type().map_err(|e| e.to_string())?;
+        let rel = relpath(root, &path);
         // Inspect the boundary even when it is a symlink or a non-directory.
         if name == "_workernel" {
             kernels.push(path);
@@ -1030,7 +1024,6 @@ fn collect(
         if ty.is_symlink() {
             continue;
         }
-        let rel = relpath(root, &path);
         if name.starts_with('.')
             || matches!(name.as_str(), "node_modules" | "target" | "__pycache__")
         {
@@ -1051,8 +1044,13 @@ fn collect(
         }) {
             continue;
         }
+        if let Some(reason) = deprecated_path(&rel) {
+            result
+                .errors
+                .push(format!("{rel}: forbidden path. {reason}"));
+        }
         if ty.is_dir() {
-            collect(root, &path, config, files, kernels)?;
+            collect(root, &path, config, files, kernels, result)?;
         } else if ty.is_file()
             && path
                 .extension()
@@ -1396,7 +1394,21 @@ fn privacy_prose(line: &str) -> String {
 fn privacy_declarations(text: &str) -> BTreeSet<String> {
     let mut tiers = BTreeSet::new();
     let mut fence = None;
-    for line in text.lines() {
+    let mut in_frontmatter = text.lines().next() == Some("---");
+    for (index, line) in text.lines().enumerate() {
+        if in_frontmatter {
+            if index == 0 {
+                continue;
+            }
+            if line == "---" {
+                in_frontmatter = false;
+                continue;
+            }
+            // Quoted code paths and other YAML values may contain declaration-like text.
+            if !line.starts_with("privacy_tier:") {
+                continue;
+            }
+        }
         if let Some((c, len)) = fence {
             let stripped = line.trim_start_matches(' ');
             let run = stripped.chars().take_while(|&ch| ch == c).count();
@@ -1443,19 +1455,10 @@ fn privacy_declarations(text: &str) -> BTreeSet<String> {
 
 fn project_policy_path(rel: &str) -> bool {
     let p: Vec<_> = rel.split('/').collect();
-    let rest = if p.first() == Some(&PROJECTS) && p.len() >= 3 {
-        &p[2..]
-    } else if p.len() >= 2
-        && !matches!(
-            p[0],
-            INBOX | GLOBAL | PROJECTS | "90 - 📦 Archive" | ATTACHMENTS
-        )
-    {
-        &p[1..]
-    } else {
-        return false;
-    };
-    matches!(rest, ["AGENTS.md"] | ["handoffs", "CURRENT.md"])
+    matches!(
+        p.as_slice(),
+        [PROJECTS, _, "README.md"] | [PROJECTS, _, "handoffs", "CURRENT.md"]
+    )
 }
 
 fn contract_string(raw: &str) -> Option<String> {
@@ -1534,7 +1537,7 @@ fn check_repo(root: &Path, repo: &Path, result: &mut CheckResult) -> Result<(), 
     if !matches!(tier, "cloud-ok" | "LOCAL_ONLY") {
         return Err("PRIVACY_TIER_CONFLICT: invalid repository privacy_tier".into());
     }
-    for rel in ["AGENTS.md", "handoffs/CURRENT.md"] {
+    for rel in ["README.md", "handoffs/CURRENT.md"] {
         let requested = root.join(PROJECTS).join(slug).join(rel);
         let path = super::resolved_path(&requested)?;
         if !path.starts_with(root) {
@@ -1553,7 +1556,7 @@ fn check_repo(root: &Path, repo: &Path, result: &mut CheckResult) -> Result<(), 
 
 fn orphan_exempt(rel: &str, s: &Spec) -> bool {
     s.budget == 0
-        || matches!(s.kind, "scoped_agents" | "moc" | "proposal" | "handoff")
+        || matches!(s.kind, "project_hub" | "moc" | "proposal" | "handoff")
         || rel.split('/').any(|p| p == "_template")
 }
 
@@ -1574,7 +1577,7 @@ pub(super) fn check(config: &CheckConfig) -> Result<i32, String> {
     }
     let mut files = BTreeMap::new();
     let mut kernels = Vec::new();
-    collect(&root, &root, config, &mut files, &mut kernels)?;
+    collect(&root, &root, config, &mut files, &mut kernels, &mut result)?;
     let mut links = Links {
         root: &root,
         stems: BTreeMap::new(),
@@ -1592,6 +1595,7 @@ pub(super) fn check(config: &CheckConfig) -> Result<i32, String> {
             .or_default()
             .push(fs::canonicalize(path).map_err(|e| e.to_string())?);
     }
+    let mut project_tiers = BTreeMap::new();
     for (rel, path) in &files {
         result.checked_files += 1;
         let text = read(path)?.replace("\r\n", "\n").replace('\r', "\n");
@@ -1611,11 +1615,24 @@ pub(super) fn check(config: &CheckConfig) -> Result<i32, String> {
         } else {
             (0, BTreeMap::new())
         };
-        if !config.allow_local_only
-            && project_policy_path(rel)
-            && privacy_declarations(&text).contains("LOCAL_ONLY")
-        {
-            result.errors.push(format!("{rel}: LOCAL_ONLY_CLOUD_LEAK"));
+        if project_policy_path(rel) {
+            let declarations = privacy_declarations(&text);
+            if !config.allow_local_only && declarations.contains("LOCAL_ONLY") {
+                result.errors.push(format!("{rel}: LOCAL_ONLY_CLOUD_LEAK"));
+            }
+            if let Some(tier) = fm.get("privacy_tier") {
+                if declarations.len() != 1 || !declarations.contains(tier) {
+                    result.errors.push(format!("{rel}: PRIVACY_TIER_CONFLICT"));
+                }
+                let slug = rel.split('/').nth(1).expect("project policy path has slug");
+                if let Some(previous) = project_tiers.insert(slug, tier.clone()) {
+                    if previous != *tier {
+                        result.errors.push(format!(
+                            "{rel}: PRIVACY_TIER_CONFLICT: project README and CURRENT disagree"
+                        ));
+                    }
+                }
+            }
         }
         let canonical = fs::canonicalize(path).map_err(|e| e.to_string())?;
         links.validate(&canonical, rel, &lines, start, &fm, &mut result)?;

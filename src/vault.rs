@@ -92,14 +92,13 @@ use crate::templates::load_embedded_vault_files;
 
 const PROJECTS: &str = "20 - 🚀 Projects";
 const PROJECT_TEMPLATE: &str = "20 - 🚀 Projects/_template/";
-const PRIVATE_AGENTS: &str = "\
-# AGENTS.md — 本机非云同步隐私知识库 (LOCAL_ONLY)
-
-- **目录定位**：专用于存放 `privacy_tier: LOCAL_ONLY` 的高敏/内网项目知识与 `_workernel/` 账本，结构与主库 `20 - 🚀 Projects/<project_slug>/` 完全同构。
-- **物理隔离红线**：
-  1. 本目录路径由 `<COCO_HOME>/config.json`（`COCO_HOME` 默认 `~/.agents/.coco`）的 `workspace_home`（默认 `~/Documents/CoCo`）与 `local_private_vault_path` 配置（默认 `<workspace_home>/Vault`，即 `~/Documents/CoCo/Vault`，仅 LOCAL_ONLY 按需创建），严禁指向任何 Google Drive、iCloud Drive 或网络云同步挂载点。
-  2. 本目录下的任何内容严禁复制或投递至云同步主 Vault 或未授权公网远端。
-";
+const PRIVATE_AGENTS: &str = concat!(
+    include_str!("../vault-template/AGENTS.md.tmpl"),
+    "\n## 本机隐私库（LOCAL_ONLY）\n\n\
+本库位于 `<workspace_home>/Vault`（默认 `~/Documents/CoCo/Vault`），或显式配置的 `local_private_vault_path`。\n\
+本库拥有独立的 `00 - 📪 Inbox/proposals/`、`10 - 🧠 Global/` 和 `20 - 🚀 Projects/<slug>/`，仅保存本机私有项目及跨项目私人记忆。\n\
+严禁向 Cloud Vault 或任何云同步目录写入、复制、投影或同步本库内容。\n"
+);
 
 #[derive(Debug, Default)]
 pub struct InitConfig {
@@ -568,8 +567,15 @@ pub fn init(config: &InitConfig) -> Result<(), String> {
         };
         validate_private_vault(main_vault, &requested, Some(&ws.vault_path))?
     } else {
-        resolved_path(main_vault)?;
-        normalize_no_parent_creation(main_vault)?
+        let root = normalize_no_parent_creation(main_vault)?;
+        for private in std::iter::once(ws.local_private_vault_path.as_path())
+            .chain(config.private_vault.as_deref())
+        {
+            if path_inside_or_equal(&root, private)? || path_inside_or_equal(private, &root)? {
+                return Err("Cloud vault must be separate from the local private vault".into());
+            }
+        }
+        root
     };
     let code_path = match slug {
         Some(slug) => {
@@ -586,25 +592,23 @@ pub fn init(config: &InitConfig) -> Result<(), String> {
     };
     let timestamp = current_timestamp()?;
     let files = load_embedded_vault_files();
-    if private {
-        for dir in [PROJECTS, "90 - 📦 Archive", "99 - 📎 Attachments"] {
-            create_dir(&root, &root.join(dir), true)?;
-        }
-        write_file(
-            &root,
-            "AGENTS.md",
-            PRIVATE_AGENTS.as_bytes(),
-            config.force,
-            true,
-        )?;
-    } else {
-        for file in &files {
-            write_file(&root, &file.rel_path, &file.bytes, config.force, false)?;
-        }
+    for file in &files {
+        let private_template;
+        let bytes = if private && file.rel_path == "AGENTS.md" {
+            PRIVATE_AGENTS.as_bytes()
+        } else if private && file.rel_path.starts_with(PROJECT_TEMPLATE) {
+            private_template = std::str::from_utf8(&file.bytes)
+                .map_err(|e| format!("Invalid template {}: {e}", file.rel_path))?
+                .replace("cloud-ok", "LOCAL_ONLY");
+            private_template.as_bytes()
+        } else {
+            &file.bytes
+        };
+        write_file(&root, &file.rel_path, bytes, config.force, private)?;
     }
     if let (Some(slug), Some(code_path)) = (slug, code_path) {
         let project = root.join(PROJECTS).join(slug);
-        for dir in ["wiki/specs", "wiki/adr", "handoffs/archive", "inbox"] {
+        for dir in ["pitfalls", "adr", "handoffs/archive", "inbox"] {
             create_dir(&root, &project.join(dir), private)?;
         }
         for file in &files {
@@ -615,20 +619,26 @@ pub fn init(config: &InitConfig) -> Result<(), String> {
                 .map_err(|e| format!("Invalid template {}: {e}", file.rel_path))?;
             let template = if private {
                 text.replace("cloud-ok", "LOCAL_ONLY")
-                    .replace("配合 [Dashboard.md](../../../Dashboard.md) 聚合查询，", "")
             } else {
                 text.to_string()
             };
             let code_path_str = code_path.to_string_lossy();
+            let yaml_path = code_path_str.replace('\\', "\\\\").replace('"', "\\\"");
             let rendered = template
                 .replace("project: \"{{PROJECT_NAME}}\"", "project: {{PROJECT_NAME}}")
                 .replace("2026-12-21T23:45:00", &timestamp)
                 .replace("{{PROJECT_NAME}}", slug)
-                .replace(
-                    "cd {{CODE_PATH}}",
-                    &format!("cd {}", shell_quote(&code_path_str)),
-                )
-                .replace("{{CODE_PATH}}", &code_path_str);
+                .split_inclusive('\n')
+                .map(|line| {
+                    if line.starts_with("code_path: ") {
+                        line.replace("{{CODE_PATH}}", &yaml_path)
+                    } else if line.starts_with("cd {{CODE_PATH}}") {
+                        line.replace("{{CODE_PATH}}", &shell_quote(&code_path_str))
+                    } else {
+                        line.replace("{{CODE_PATH}}", &code_path_str)
+                    }
+                })
+                .collect::<String>();
             let target = format!("{PROJECTS}/{slug}/{rel}");
             write_file(&root, &target, rendered.as_bytes(), config.force, private)?;
         }

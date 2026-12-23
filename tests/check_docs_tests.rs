@@ -320,7 +320,7 @@ fn check_validates_manakit_toml_accepting_valid_and_rejecting_invalid_enums() {
     );
     sb_cloud.assert_no_lazy_private_vault();
 
-    // 2. Valid LOCAL_ONLY + vault (matching AGENTS.md)
+    // 2. Valid LOCAL_ONLY + repo (matching AGENTS.md)
     let sb_local = CheckSandbox::new("toml-valid-local");
     sb_local.write_file(
         "manakit.toml",
@@ -329,14 +329,14 @@ fn check_validates_manakit_toml_accepting_valid_and_rejecting_invalid_enums() {
             "project_slug = \"check-fixture-local\"\n",
             "manakit_version = \"0.1.0\"\n",
             "privacy_tier = \"LOCAL_ONLY\"\n",
-            "specs_authority = \"vault\"\n",
+            "specs_authority = \"repo\"\n",
         ),
     );
     sb_local.append_file("AGENTS.md", "\n- privacy_tier: LOCAL_ONLY\n");
     let out_local = sb_local.run_check(&[]);
     assert!(
         out_local.status.success(),
-        "valid manakit.toml (LOCAL_ONLY / vault) with matching AGENTS.md must pass:\n{}",
+        "valid manakit.toml (LOCAL_ONLY / repo) with matching AGENTS.md must pass:\n{}",
         combined_output(&out_local)
     );
     // Must still NEVER eagerly create local private vault!
@@ -361,24 +361,23 @@ fn check_validates_manakit_toml_accepting_valid_and_rejecting_invalid_enums() {
         combined_output(&out_bad_tier)
     );
 
-    // 4. Invalid specs_authority enum
-    let sb_bad_auth = CheckSandbox::new("toml-bad-authority");
-    sb_bad_auth.write_file(
-        "manakit.toml",
-        concat!(
-            "project_id = \"proj-bad-004\"\n",
-            "project_slug = \"bad-auth\"\n",
-            "manakit_version = \"0.1.0\"\n",
-            "privacy_tier = \"cloud-ok\"\n",
-            "specs_authority = \"wiki\"\n",
-        ),
-    );
-    let out_bad_auth = sb_bad_auth.run_check(&[]);
-    assert!(
-        !out_bad_auth.status.success(),
-        "manakit check MUST reject invalid specs_authority enum:\n{}",
-        combined_output(&out_bad_auth)
-    );
+    // 4. Invalid specs_authority enum, including forbidden legacy authority.
+    for authority in ["vault", "wiki"] {
+        let sb_bad_auth = CheckSandbox::new("toml-bad-authority");
+        sb_bad_auth.write_file(
+            "manakit.toml",
+            &format!(
+                "project_id = \"proj-bad-004\"\nproject_slug = \"bad-auth\"\nmanakit_version = \"0.1.0\"\nprivacy_tier = \"cloud-ok\"\nspecs_authority = \"{authority}\"\n"
+            ),
+        );
+        let out_bad_auth = sb_bad_auth.run_check(&[]);
+        let diagnostic = combined_output(&out_bad_auth);
+        assert!(
+            !out_bad_auth.status.success() && diagnostic.contains("specs_authority") && diagnostic.contains("repo"),
+            "manakit check MUST reject `{authority}` specs_authority with repo-only guidance:\n{diagnostic}"
+        );
+        sb_bad_auth.assert_no_lazy_private_vault();
+    }
 }
 
 #[test]
@@ -418,7 +417,7 @@ fn check_detects_privacy_tier_conflict_with_agents_md_and_overview_md() {
             "project_slug = \"conflict-b\"\n",
             "manakit_version = \"0.1.0\"\n",
             "privacy_tier = \"LOCAL_ONLY\"\n",
-            "specs_authority = \"vault\"\n",
+            "specs_authority = \"repo\"\n",
         ),
     );
     sb_b.append_file("AGENTS.md", "\nprivacy_tier: cloud-ok\n");

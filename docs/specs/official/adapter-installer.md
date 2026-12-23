@@ -1,7 +1,7 @@
 # 维度规格：宿主适配器安装与诊断（M3.5 真宿主插件包与发现修正）
 
 - **来源**：`MK-REQ-005`（`M3.5` 收口）、`docs/requirements/sources/coco_workernel_design_v2.2.2.md`、`agy-customizations/docs/{hooks,mcp_servers,plugins}.md`、`codex-cli 0.174.0` 实测配置加载路径
-- **状态**：`official`（`M3.5` 验收生效）
+- **状态**：`official`（`M3.5` 验收生效，项目 Owner 本轮批准 Vault v2 调整）
 
 ## 1. 目标与核心变更
 
@@ -28,11 +28,12 @@
    - 若目标文件已存在且内容与模板不一致，未传 `--force` 时返回非零并保留原文件；传入 `--force` 时原子替换。拒绝任何符号链接路径。
 
 3. **`MK-ADAPT-003`（`manakit attach` 与 `manakit adapter doctor` 真宿主结构校验）**：
-   - `manakit attach --repo <path> --project-slug <slug>` 支持可选 `--vault`、`--private-vault` 和 `--workspace-home`。主库优先级为 CLI `--vault` > 既有 `manakit.toml` 的 `vault_path` > 配置解析结果（详见[统一工作区契约](dual-mode-vault.md#mk-vault-004-统一工作区与零硬编码m352)）。既有相对绑定按项目根解析。
-   - `LOCAL_ONLY` 隐私库优先级为 CLI `--private-vault` > 既有 `local_private_vault_path` > 配置解析结果；仅此模式惰性创建隐私库。`cloud-ok` 校验选定主库，不创建任何其他工作区目录；缺省主库未初始化时返回 `Invalid vault: missing AGENTS.md`。
+   - `manakit attach --repo <path> --project-slug <slug>` 支持可选 `--vault`、`--private-vault`、`--workspace-home` 和 `--specs-authority <repo>`。CoCo 仅面向编码项目，`specs_authority` 只接受 `repo`，规格和路线图的唯一权威位置分别为 Git 仓库 `docs/specs/`、`docs/project/roadmap.md`。主库优先级为 CLI `--vault` > 既有 `manakit.toml` 的 `vault_path` > 配置解析结果（详见[统一工作区契约](dual-mode-vault.md#mk-vault-004-统一工作区与零硬编码m352)）。既有相对绑定按项目根解析。
+   - `LOCAL_ONLY` 隐私库优先级为 CLI `--private-vault` > 既有 `local_private_vault_path` > 配置解析结果；仅此模式惰性创建完整对称隐私库，拥有独立的 `10 - 🧠 Global/`、`00 - 📪 Inbox/proposals/`，拒绝向云库或云同步目录写入及同步。`cloud-ok` 校验选定主库必需的 `AGENTS.md`、`Dashboard.md`、`10 - 🧠 Global/README.md`、`20 - 🚀 Projects/`，并执行严格 Vault 校验，不创建任何其他工作区目录；缺省主库未初始化时返回 `Invalid vault: missing AGENTS.md`。
+   - 适配器首次读取库根协议、`10 - 🧠 Global/README.md`、项目 `README.md`、`pitfalls/README.md`、`handoffs/CURRENT.md`；阅读路径可进入全局知识区、项目踩坑和 `adr/`。使用 `vault.read` 或仓库只读镜像 `.coco-context/INDEX.md` 实现三跳披露。
    - attach 和 doctor 都拒绝隐私库与实际主库或配置主库重叠；doctor 可用 `--workspace-home` 指定同一工作区边界，保持只读。
    - `manakit adapter doctor --target <repo> [--host <codex|agy|all>] [--workspace-home <path>] [--json]` 必须只读校验（不执行配置中的外部命令）：
-     - 校验 `manakit.toml` 及对应 Vault 目录合法性；
+     - 校验 `manakit.toml` 及对应 Vault 目录合法性，拒绝非 `repo` 的 `specs_authority`；
      - 对 `agy`：校验 `.agents/plugins/coco-workernel/plugin.json`（合法 JSON、非空 `name`、未 `disabled: true`）、`mcp_config.json`（`mcpServers.workernel.command` 可执行）、`hooks.json`（严格校验顶层具名 Hook 对象而非裸 `"hooks"`、`PreToolUse`/`PostToolUse` 分组结构、`SessionStart`/`Stop` 扁平 handler 数组且指向 `hook-guard --host agy`）、`SKILL.md` 与 `.agents/agents/track-*.md`；
      - 对 `codex`：校验 `.codex/hooks.json`、`.codex/config.toml`（`[mcp_servers.workernel]` 可执行）与 `.codex/skills/coco-workernel/SKILL.md`；
      - 任一结构退化（例如 AGY `hooks.json` 退化为裸 `"hooks"` 或 `SessionStart`/`Stop` 错误嵌套 `matcher`）时返回非零退出码并在 `checks` 精准报错；`native_tamed_admitted` 保持 `false`，`track_a_mode` 保持 `"workernel_managed"`。
