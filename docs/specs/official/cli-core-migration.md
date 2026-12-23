@@ -16,9 +16,9 @@
 
 ## MK-CLI-003 `manakit.toml` 契约、`PRIVACY_TIER_CONFLICT` 门禁与惰性隐私库红线
 
-- **要求** 支持解析并校验目标项目 `manakit.toml`（字段：`project_id`、`project_slug`、`manakit_version`、`privacy_tier` 取值 `cloud-ok` 或 `LOCAL_ONLY`、`specs_authority` 取值 `repo` 或 `vault`）；若 `manakit.toml` 与项目 `AGENTS.md` 声明的 `privacy_tier` 冲突，`manakit check` 必须报 `PRIVACY_TIER_CONFLICT` 并返回非零退出码；所有常规命令（`init`、`finalize`、`check`、`conventions`）严禁在磁盘预建 `local_private_vault_path`（默认 `<workspace_home>/Vault`，工作区默认 `~/Documents/CoCo`，严禁使用 `~/Vault-Local-Private`）。
+- **要求** 支持解析并校验目标项目 `manakit.toml`（字段：`project_id`、`project_slug`、`manakit_version`、`privacy_tier` 取值 `cloud-ok` 或 `LOCAL_ONLY`、`specs_authority` 取值 `repo` 或 `vault`）；若 `manakit.toml` 与项目 `AGENTS.md` 声明的 `privacy_tier` 冲突，`manakit check` 必须报 `PRIVACY_TIER_CONFLICT` 并返回非零退出码；所有常规命令（`init`、`finalize`、`check`、`conventions`）严禁在磁盘预建 `local_private_vault_path`（默认 `<workspace_home>/Vault`，工作区默认 `~/Documents/CoCo`）。
 - **来源** [AMindFlow/ManaKit#1](https://github.com/AMindFlow/ManaKit/issues/1) · [AMindFlow/ManaKit#3](https://github.com/AMindFlow/ManaKit/issues/3) · M1。
-- **验收** 负向测试构造 `manakit.toml` 与 `AGENTS.md` 冲突的 `privacy_tier`，确认 `manakit check` 输出 `PRIVACY_TIER_CONFLICT` 且退出码非 `0`；验证在临时 `HOME`/`COCO_HOME` 下执行 `init` / `check` / `conventions install` 后 `Documents/CoCo/Vault` 与 `Vault-Local-Private` 均不存在。
+- **验收** 负向测试构造 `manakit.toml` 与 `AGENTS.md` 冲突的 `privacy_tier`，确认 `manakit check` 输出 `PRIVACY_TIER_CONFLICT` 且退出码非 `0`；验证在临时 `HOME`/`COCO_HOME` 下执行 `init` / `check` / `conventions install` 后 `Documents/CoCo/Vault` 不存在。
 
 ## MK-CLI-004 工作区解析与目录惰性创建（M3.5.2）
 

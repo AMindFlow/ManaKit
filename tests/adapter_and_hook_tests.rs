@@ -73,10 +73,6 @@ impl TestSandbox {
         self.home.join("Documents").join("CoCo").join("Vault")
     }
 
-    fn legacy_forbidden_private_vault(&self) -> PathBuf {
-        self.home.join("Vault-Local-Private")
-    }
-
     fn manakit_cmd(&self) -> Command {
         let mut cmd = Command::new(MANAKIT_BIN);
         cmd.env("HOME", &self.home)
@@ -149,16 +145,11 @@ impl TestSandbox {
         run_command_with_stdin(cmd, stdin_data.as_bytes())
     }
 
-    fn assert_no_lazy_or_legacy_private_vault(&self) {
+    fn assert_no_lazy_private_vault(&self) {
         assert!(
             !self.default_private_vault().exists(),
             "lazy local_private_vault_path must NOT be pre-created at {}",
             self.default_private_vault().display()
-        );
-        assert!(
-            !self.legacy_forbidden_private_vault().exists(),
-            "deprecated ~/Vault-Local-Private must NEVER be created at {}",
-            self.legacy_forbidden_private_vault().display()
         );
     }
 
@@ -1531,7 +1522,7 @@ fn hook_guard_fail_closed_on_malformed_missing_unknown_and_broken_state_both_hos
         assert_hook_guard_deny(host, &res_missing, None, "missing state file");
     }
 
-    fx.sb.assert_no_lazy_or_legacy_private_vault();
+    fx.sb.assert_no_lazy_private_vault();
 }
 
 #[test]
@@ -2427,7 +2418,7 @@ fn attach_cloud_ok_writes_valid_manakit_toml_passes_checks_and_never_creates_pri
     ])
     .assert_success("manakit vault check after attach cloud-ok");
 
-    sb.assert_no_lazy_or_legacy_private_vault();
+    sb.assert_no_lazy_private_vault();
 
     // Non-destructive re-attach updating --specs-authority vault must remain valid with no duplicates.
     sb.run_manakit([
@@ -2455,7 +2446,7 @@ fn attach_cloud_ok_writes_valid_manakit_toml_passes_checks_and_never_creates_pri
     );
     sb.run_manakit([OsStr::new("check"), OsStr::new("--root"), repo.as_os_str()])
         .assert_success("manakit check after re-attach");
-    sb.assert_no_lazy_or_legacy_private_vault();
+    sb.assert_no_lazy_private_vault();
 }
 
 #[test]
@@ -2572,11 +2563,11 @@ fn attach_local_only_and_cli_alias_lazily_init_private_vault_with_zero_cloud_wri
         .assert_success(&format!("manakit vault check for {slug}"));
     }
 
-    sb.assert_no_lazy_or_legacy_private_vault();
+    sb.assert_no_lazy_private_vault();
 }
 
 #[test]
-fn attach_local_only_rejects_cloud_sync_paths_legacy_path_and_same_vault() {
+fn attach_local_only_rejects_cloud_sync_paths_and_same_vault() {
     let sb = TestSandbox::new("attach-local-reject");
     let cloud_vault = sb.init_cloud_vault("vault-cloud", None);
     let cloud_before = collect_relative_files(&cloud_vault);
@@ -2596,16 +2587,6 @@ fn attach_local_only_rejects_cloud_sync_paths_legacy_path_and_same_vault() {
             "Mobile Documents path",
             sb.path("Library/Mobile Documents/com~apple~CloudDocs/priv-vault"),
             sb.path("Library/Mobile Documents/com~apple~CloudDocs/priv-vault"),
-        ),
-        (
-            "absolute legacy ~/Vault-Local-Private",
-            sb.legacy_forbidden_private_vault(),
-            sb.legacy_forbidden_private_vault(),
-        ),
-        (
-            "tilde legacy ~/Vault-Local-Private",
-            PathBuf::from("~/Vault-Local-Private"),
-            sb.legacy_forbidden_private_vault(),
         ),
         (
             "same as cloud --vault",
@@ -2649,7 +2630,7 @@ fn attach_local_only_rejects_cloud_sync_paths_legacy_path_and_same_vault() {
         collect_relative_files(&cloud_vault),
         "rejected LOCAL_ONLY attaches must write 0 bytes to cloud vault"
     );
-    sb.assert_no_lazy_or_legacy_private_vault();
+    sb.assert_no_lazy_private_vault();
 }
 
 #[cfg(unix)]
@@ -2934,7 +2915,7 @@ fn adapter_install_all_writes_complete_valid_mitnc_clean_assets_without_touching
         !sb2.home.join(".agents").exists(),
         "adapter install must not create $HOME/.agents"
     );
-    sb2.assert_no_lazy_or_legacy_private_vault();
+    sb2.assert_no_lazy_private_vault();
 }
 
 #[test]
@@ -3320,7 +3301,7 @@ fn adapter_doctor_passes_clean_repo_with_truthful_conservative_admission_json() 
         );
     }
 
-    sb.assert_no_lazy_or_legacy_private_vault();
+    sb.assert_no_lazy_private_vault();
 }
 
 #[test]

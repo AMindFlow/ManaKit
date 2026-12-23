@@ -2,7 +2,7 @@
 //! - Unified `workspace_home` derivation & precedence (`3.1 / 3.2 / 3.3`, `MK-VAULT-004`, `MK-CLI-004`)
 //! - `{{CODE_PATH}}` clean template rendering & `<codesktop_dir>/<slug>` default (`3.3`)
 //! - Strict lazy on-demand non-creation invariant across all standard commands
-//! - Private vault physical isolation, overlap hard gates, legacy path & sync-marker rejection (`3.2`)
+//! - Private vault physical isolation, overlap hard gates, cloud-path & sync-marker rejection (`3.2`)
 //! - `manakit attach` & `manakit adapter doctor` workspace/vault precedence (`3.1`, `MK-ADAPT-003`)
 //! - Static zero-hardcoding hygiene scan across repository sources, templates, and tests
 //!
@@ -68,10 +68,6 @@ impl TestSandbox {
 
     fn default_workspace(&self) -> PathBuf {
         self.home.join("Documents").join("CoCo")
-    }
-
-    fn legacy_private_vault(&self) -> PathBuf {
-        self.home.join("Vault-Local-Private")
     }
 
     fn legacy_codesktop(&self) -> PathBuf {
@@ -154,11 +150,6 @@ impl TestSandbox {
                 candidate.display()
             );
         }
-        assert!(
-            !self.legacy_private_vault().exists(),
-            "forbidden legacy ~/Vault-Local-Private must NEVER exist at {}",
-            self.legacy_private_vault().display()
-        );
         assert!(
             !self.legacy_codesktop().exists(),
             "legacy ~/Codesktop must NEVER be created at {}",
@@ -1342,25 +1333,14 @@ fn macos_case_variant_of_configured_cloud_is_rejected_as_private() {
 }
 
 #[test]
-fn private_vault_rejects_legacy_path_variants_cloud_sync_paths_and_sync_markers() {
-    let sb = TestSandbox::new("priv-reject-legacy-sync");
+fn private_vault_rejects_cloud_sync_paths_and_sync_markers() {
+    let sb = TestSandbox::new("priv-reject-sync");
     let cloud = sb.path("cloud-vault");
     sb.init_cloud_vault(&cloud);
     let repo = sb.init_governed_repo("repo", "sec");
 
-    // 1. Forbidden ~/Vault-Local-Private (exact, nested subpath, case-insensitive variants).
-    let mut bad_paths: Vec<(&str, PathBuf)> = vec![
-        ("legacy-exact", sb.home.join("Vault-Local-Private")),
-        (
-            "legacy-subpath",
-            sb.home.join("Vault-Local-Private/nested/sec"),
-        ),
-        ("legacy-lower", sb.home.join("vault-local-private")),
-        (
-            "legacy-upper-subpath",
-            sb.home.join("VAULT-LOCAL-PRIVATE/sub"),
-        ),
-        // 2. Cloud-sync directory names.
+    // 1. Cloud-sync directory names.
+    let bad_paths: Vec<(&str, PathBuf)> = vec![
         ("google-drive", sb.path("Google Drive/Mirrors/private")),
         (
             "cloudstorage",
@@ -1378,16 +1358,6 @@ fn private_vault_rejects_legacy_path_variants_cloud_sync_paths_and_sync_markers(
         ("nextcloud", sb.path("Nextcloud/private")),
         ("synology", sb.path("SynologyDrive/private")),
     ];
-
-    // Symlink aliasing ~/Vault-Local-Private (Unix).
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::symlink;
-        let legacy_target = sb.home.join("Vault-Local-Private");
-        let legacy_link = sb.path("alias-to-legacy");
-        symlink(&legacy_target, &legacy_link).expect("create symlink to legacy path");
-        bad_paths.push(("legacy-symlink", legacy_link));
-    }
 
     let before = collect_relative_files(&sb.root);
     for (label, bad_priv) in &bad_paths {
@@ -1420,10 +1390,10 @@ fn private_vault_rejects_legacy_path_variants_cloud_sync_paths_and_sync_markers(
     assert_eq!(
         collect_relative_files(&sb.root),
         before,
-        "rejected legacy/cloud-sync attempts must not modify disk"
+        "rejected cloud-sync attempts must not modify disk"
     );
 
-    // 3. Cloud-sync marker files in an ancestor dir AND directly inside target dir.
+    // 2. Cloud-sync marker files in an ancestor dir AND directly inside target dir.
     let markers = [
         ".dropbox",
         ".dropbox.attr",
@@ -1911,13 +1881,10 @@ fn cross_review_regressions_parent_dir_cloud_containment_cli_validation_and_shel
     let sb = TestSandbox::new("cross-review-regressions");
     let ws = sb.default_workspace();
 
-    // 1. '..' traversal through non-existent Cloud or ~/Vault-Local-Private must fail closed
-    // without creating Cloud or Vault-Local-Private!
+    // 1. '..' traversal through nonexistent directories must fail without creating them.
     let cloud_traversal = ws.join("Cloud/../Vault");
-    let legacy_traversal = sb
-        .home
-        .join("Documents/../Vault-Local-Private/../safe-vault");
-    for bad in [&cloud_traversal, &legacy_traversal] {
+    let missing_dir_traversal = sb.home.join("Documents/../nonexistent-dir/../safe-vault");
+    for bad in [&cloud_traversal, &missing_dir_traversal] {
         sb.run_manakit([
             "vault",
             "init",
@@ -1930,9 +1897,10 @@ fn cross_review_regressions_parent_dir_cloud_containment_cli_validation_and_shel
     }
     assert!(!ws.join("Cloud").exists(), "Cloud must NOT be materialized");
     assert!(
-        !sb.legacy_private_vault().exists(),
-        "~/Vault-Local-Private must NOT be materialized"
+        !sb.home.join("nonexistent-dir").exists(),
+        "missing traversal directory must NOT be materialized"
     );
+    assert!(!sb.home.join("safe-vault").exists());
 
     // 2. Empty/whitespace/--flag CLI values, whitespace env, and control chars in config/code-path fail closed.
     for args in [

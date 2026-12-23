@@ -70,10 +70,6 @@ impl ConvSandbox {
                 .exists(),
             "conventions commands must NOT create ~/Documents/CoCo/Vault"
         );
-        assert!(
-            !self.home.join("Vault-Local-Private").exists(),
-            "conventions commands must NOT create ~/Vault-Local-Private"
-        );
     }
 }
 
